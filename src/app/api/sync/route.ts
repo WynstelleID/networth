@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   const cred = credentials(req)
   if (!cred) return json({ error: "Missing or malformed sync credentials" }, 400)
   try {
-    const hit = await syncStore().get(cred.vault)
+    const hit = await syncStore().store.get(cred.vault)
     if (!hit) return json({ payload: null, etag: null })
     if (!sameHash(hit.tokenHash, cred.tokenHash)) return json({ error: "Sync code doesn't match" }, 403)
     return json({ payload: hit.data, etag: hit.etag })
@@ -49,7 +49,7 @@ export async function PUT(req: NextRequest) {
     return json({ error: "Invalid encrypted payload" }, 400)
 
   try {
-    const store = syncStore()
+    const { store } = syncStore()
     const cur = await store.get(cred.vault)
     if (cur && !sameHash(cur.tokenHash, cred.tokenHash)) return json({ error: "Sync code doesn't match" }, 403)
     if (cur && body.etag !== cur.etag) return json({ error: "Changed on another device" }, 409)

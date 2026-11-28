@@ -15,17 +15,17 @@ export interface SyncStore {
   put(vault: string, data: unknown, tokenHash: string, cond: { etag: string } | { create: true }): Promise<string | null>
 }
 
+export type Backend = "upstash" | "netlify" | "file"
+
 export class StorageTimeoutError extends Error {}
 
 type Fetch = typeof globalThis.fetch
 
-/** Next.js patches global fetch for its data cache; the Blobs client needs the plain one. */
+/** Next.js patches global fetch for its data cache; storage clients use the plain one. */
 export function rawFetch(): Fetch {
   const f = globalThis.fetch as Fetch & { _nextOriginalFetch?: Fetch }
   return f._nextOriginalFetch ?? f
 }
-
-const blobs = (fetch: Fetch = rawFetch()) => getStore({ name: "networth-sync", fetch })
 
 const withTimeout = <T,>(p: Promise<T>, ms: number, what: string) =>
   Promise.race([
@@ -33,28 +33,99 @@ const withTimeout = <T,>(p: Promise<T>, ms: number, what: string) =>
     new Promise<never>((_, reject) => setTimeout(() => reject(new StorageTimeoutError(`${what} timed out after ${ms / 1000}s`)), ms)),
   ])
 
+const newEtag = (body: string) => `"${createHash("sha1").update(body + Date.now() + Math.random()).digest("hex")}"`
+
+// ---------- Upstash Redis (REST, no SDK) ----------
+
+function upstashEnv() {
+  const url = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN
+  return url && token ? { url: url.replace(/\/$/, ""), token } : null
+}
+
+/** Writes only when the stored etag still matches (or the key is absent for a create), in one atomic step. */
+const CAS_SCRIPT = `
+local cur = redis.call('GET', KEYS[1])
+if ARGV[1] == '' then
+  if cur then return 0 end
+else
+  if not cur then return 0 end
+  local ok, obj = pcall(cjson.decode, cur)
+  if not ok or obj.etag ~= ARGV[1] then return 0 end
+end
+redis.call('SET', KEYS[1], ARGV[2])
+return 1`
+
+function upstashStore(env: { url: string; token: string }): SyncStore {
+  const cmd = async (args: (string | number)[]) => {
+    const res = await withTimeout(
+      rawFetch()(env.url, {
+        method: "POST",
+        headers: { authorization: `Bearer ${env.token}`, "content-type": "application/json" },
+        body: JSON.stringify(args),
+        cache: "no-store",
+      }),
+      8000,
+      "Upstash request",
+    )
+    const json = (await res.json().catch(() => ({}))) as { result?: unknown; error?: string }
+    if (!res.ok || json.error) throw new Error(`Upstash ${res.status}: ${json.error ?? "request failed"}`)
+    return json.result
+  }
+  const key = (vault: string) => `networth:vault:${vault}`
+  return {
+    async get(vault) {
+      const raw = await cmd(["GET", key(vault)])
+      return typeof raw === "string" ? (JSON.parse(raw) as StoredVault) : null
+    },
+    async put(vault, data, tokenHash, cond) {
+      const body = JSON.stringify(data)
+      const etag = newEtag(body)
+      const record = JSON.stringify({ data, tokenHash, etag })
+      const ok = await cmd(["EVAL", CAS_SCRIPT, 1, key(vault), "create" in cond ? "" : cond.etag, record])
+      return ok === 1 ? etag : null
+    },
+  }
+}
+
+// ---------- Netlify Blobs ----------
+
 /**
- * Created per request: Netlify injects Blobs credentials for each invocation, so a store cached across
- * requests can carry a stale context. Reads try strong consistency first and fall back to the edge cache.
+ * The Blobs client silently retries 5xx and 429 responses with 5 s pauses, so a failing backend looks like a
+ * hang. This fetch wrapper remembers the last response so a timeout can say what the server actually returned.
  */
+function recordingFetch() {
+  const seen: { status?: number; body?: string } = {}
+  const base = rawFetch()
+  const fetch: Fetch = async (input, init) => {
+    const res = await base(input, init)
+    seen.status = res.status
+    if (res.status >= 400) seen.body = (await res.clone().text().catch(() => "")).slice(0, 160)
+    return res
+  }
+  return { fetch, seen }
+}
+
 function netlifyStore(): SyncStore {
-  const store = blobs()
-  const read = async (vault: string, consistency: "strong" | "eventual") => {
-    const hit = await withTimeout(store.getWithMetadata(vault, { type: "json", consistency }), 6000, `Blobs ${consistency} read`)
-    if (!hit?.etag) return null
-    return { data: hit.data, tokenHash: String(hit.metadata.tokenHash ?? ""), etag: hit.etag }
+  const { fetch, seen } = recordingFetch()
+  const store = getStore({ name: "networth-sync", fetch })
+  const explain = async <T,>(p: Promise<T>, ms: number, what: string) => {
+    try {
+      return await withTimeout(p, ms, what)
+    } catch (e) {
+      if (e instanceof StorageTimeoutError && seen.status)
+        throw new StorageTimeoutError(`${e.message}. Netlify Blobs answered ${seen.status}${seen.body ? `: ${seen.body}` : ""}`)
+      throw e
+    }
   }
   return {
     async get(vault) {
-      try {
-        return await read(vault, "strong")
-      } catch (e) {
-        if (!(e instanceof StorageTimeoutError)) throw e
-        return read(vault, "eventual")
-      }
+      const hit = await explain(store.getWithMetadata(vault, { type: "json", consistency: "strong" }), 7000, "Blobs read")
+      if (!hit?.etag) return null
+      return { data: hit.data, tokenHash: String(hit.metadata.tokenHash ?? ""), etag: hit.etag }
     },
     async put(vault, data, tokenHash, cond) {
-      const res = await withTimeout(
+      const res = await explain(
         store.setJSON(vault, data, {
           metadata: { tokenHash, updatedAt: Date.now() },
           ...("create" in cond ? { onlyIfNew: true } : { onlyIfMatch: cond.etag }),
@@ -66,6 +137,8 @@ function netlifyStore(): SyncStore {
     },
   }
 }
+
+// ---------- Local file (dev fallback) ----------
 
 /** Local development fallback (`next dev` / `next start` outside Netlify). Single process only. */
 function fileStore(): SyncStore {
@@ -83,8 +156,7 @@ function fileStore(): SyncStore {
     async put(vault, data, tokenHash, cond) {
       const cur = await read(vault)
       if ("create" in cond ? cur : cur?.etag !== cond.etag) return null
-      const body = JSON.stringify(data)
-      const etag = `"${createHash("sha1").update(body + Date.now()).digest("hex")}"`
+      const etag = newEtag(JSON.stringify(data))
       await mkdir(dir, { recursive: true })
       const tmp = `${file(vault)}.${process.pid}.tmp`
       await writeFile(tmp, JSON.stringify({ data, tokenHash, etag }))
@@ -94,62 +166,67 @@ function fileStore(): SyncStore {
   }
 }
 
-let backend: "netlify" | "file" | null = null
+// ---------- Selection ----------
 
-export function syncBackend() {
-  return backend
-}
-
-export function syncStore(): SyncStore {
-  if (backend === "file") return fileStore()
+/** Upstash when configured, else Netlify Blobs when running on Netlify, else a local file. */
+export function syncStore(): { store: SyncStore; backend: Backend } {
+  const up = upstashEnv()
+  if (up) return { store: upstashStore(up), backend: "upstash" }
   try {
-    const store = netlifyStore()
-    backend = "netlify"
-    return store
+    return { store: netlifyStore(), backend: "netlify" }
   } catch (e) {
     if ((e as Error)?.name !== "MissingBlobsEnvironmentError") throw e
-    backend = "file"
-    return fileStore()
+    return { store: fileStore(), backend: "file" }
   }
 }
 
-async function timed(fn: () => Promise<unknown>, label: string) {
+// ---------- Diagnostics (/api/sync/health) ----------
+
+async function timed(fn: () => Promise<Record<string, unknown>>, ms = 5000) {
   const t0 = Date.now()
   try {
-    const out = await withTimeout(fn(), 5000, label)
-    return { ok: true, ms: Date.now() - t0, ...(typeof out === "object" && out ? out : {}) }
+    return { ok: true, ms: Date.now() - t0, ...(await withTimeout(fn(), ms, "probe")), took: Date.now() - t0 }
   } catch (e) {
     return { ok: false, ms: Date.now() - t0, error: `${(e as Error).name}: ${(e as Error).message}`.slice(0, 300) }
   }
 }
 
 /**
- * Read-only diagnostics for /api/sync/health: reads a key that never exists with the plain and the Next-patched
- * fetch, and pings the Blobs hosts directly. Reports host names and status codes only, never the token.
+ * Read-only probes. For Blobs, calls the edge endpoints directly (no client retries) for a key that never exists,
+ * so the real status and error text show up. Reports hosts, statuses and short bodies only, never tokens.
  */
-export async function probeBlobs() {
-  let ctx: { edgeURL?: string; uncachedEdgeURL?: string; primaryRegion?: string } = {}
+export async function probeStorage() {
+  const { store, backend } = syncStore()
+  const viaStore = await timed(async () => ({ found: !!(await store.get("0".repeat(32))) }), 9000)
+  if (backend !== "netlify") return { backend, viaStore }
+
+  let ctx: { edgeURL?: string; uncachedEdgeURL?: string; siteID?: string; token?: string; primaryRegion?: string } = {}
   try {
     ctx = JSON.parse(Buffer.from(process.env.NETLIFY_BLOBS_CONTEXT ?? "", "base64").toString("utf8"))
   } catch {}
-  const host = (u?: string) => (u ? new URL(u).host : null)
-  const ping = (u?: string) => () =>
-    u ? rawFetch()(u, { method: "HEAD", cache: "no-store" }).then((r) => ({ status: r.status })) : Promise.reject(new Error("no url"))
-
-  const [rawEventual, rawStrong, patchedEventual, edge, uncachedEdge] = await Promise.all([
-    timed(() => blobs().get("health-probe", { consistency: "eventual" }), "raw-fetch eventual read"),
-    timed(() => blobs().get("health-probe", { consistency: "strong" }), "raw-fetch strong read"),
-    timed(() => blobs(globalThis.fetch).get("health-probe", { consistency: "eventual" }), "patched-fetch eventual read"),
-    timed(ping(ctx.edgeURL), "edge ping"),
-    timed(ping(ctx.uncachedEdgeURL), "uncached edge ping"),
+  const direct = (base: string | undefined, withRegion: boolean) => async () => {
+    if (!base || !ctx.siteID || !ctx.token) throw new Error("context incomplete")
+    const p = `${withRegion ? "/region:us-east-2" : ""}/${ctx.siteID}/networth-sync/health-probe`
+    const res = await rawFetch()(new URL(p, base), { headers: { authorization: `Bearer ${ctx.token}` }, cache: "no-store" })
+    return { status: res.status, body: (await res.text()).slice(0, 160) }
+  }
+  const [edgeRegion, edgePlain, uncachedRegion] = await Promise.all([
+    timed(direct(ctx.edgeURL, true)),
+    timed(direct(ctx.edgeURL, false)),
+    timed(direct(ctx.uncachedEdgeURL, true)),
   ])
   return {
-    hosts: { edge: host(ctx.edgeURL), uncachedEdge: host(ctx.uncachedEdgeURL), region: ctx.primaryRegion ?? null },
-    fetchPatched: rawFetch() !== globalThis.fetch,
-    rawEventual,
-    rawStrong,
-    patchedEventual,
-    edge,
-    uncachedEdge,
+    backend,
+    hosts: {
+      edge: ctx.edgeURL ? new URL(ctx.edgeURL).host : null,
+      uncached: ctx.uncachedEdgeURL ? new URL(ctx.uncachedEdgeURL).host : null,
+      region: ctx.primaryRegion ?? null,
+      hasSite: !!ctx.siteID,
+      hasToken: !!ctx.token,
+    },
+    viaStore,
+    edgeRegion,
+    edgePlain,
+    uncachedRegion,
   }
 }
