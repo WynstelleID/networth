@@ -19,6 +19,52 @@ const assetsSlice = createSlice({
       const i = state.items.findIndex((a) => a.id === action.payload.id)
       if (i !== -1) state.items[i] = { ...action.payload, updatedAt: Date.now() }
     },
+    /**
+     * Changes an investment's holding. `units`: lots, shares, coins or grams (rupiah value for mutual funds).
+     * `cost`: rupiah added to the cost basis (buys; negative undoes a buy). Sells pass 0 so the average price stays.
+     * `costUsd`: the same cost in USD, for US stocks.
+     */
+    adjustHolding(state, action: PayloadAction<{ id: string; units: number; cost: number; costUsd?: number }>) {
+      const { id, units, cost, costUsd = 0 } = action.payload
+      const a = state.items.find((x) => x.id === id)
+      if (!a) return
+      const avg = (prev: number, oldUnits: number, newUnits: number, c: number) =>
+        c !== 0 && newUnits > 0 ? Math.max(0, (prev * oldUnits + c) / newUnits) : prev
+      switch (a.category) {
+        case "idx": {
+          const old = a.lots * 100
+          a.lots = Math.max(0, a.lots + units)
+          a.avgPrice = avg(a.avgPrice, old, a.lots * 100, cost)
+          break
+        }
+        case "us": {
+          const old = a.shares
+          a.shares = Math.max(0, a.shares + units)
+          a.avgPriceUsd = avg(a.avgPriceUsd, old, a.shares, costUsd)
+          break
+        }
+        case "crypto":
+          a.amount = Math.max(0, a.amount + units)
+          break
+        case "gold": {
+          const old = a.grams
+          a.grams = Math.max(0, a.grams + units)
+          // Only track a buy price when it was known before (or this is the first purchase).
+          if (cost && (a.buyPricePerGram || old === 0)) a.buyPricePerGram = avg(a.buyPricePerGram ?? 0, old, a.grams, cost) || undefined
+          break
+        }
+        case "mutual": {
+          const old = a.currentValue
+          a.currentValue = Math.max(0, old + units)
+          if (cost) a.investedAmount = Math.max(0, (a.investedAmount ?? 0) + cost)
+          else if (old > 0 && a.investedAmount !== undefined) a.investedAmount = (a.investedAmount * a.currentValue) / old
+          break
+        }
+        default:
+          return
+      }
+      a.updatedAt = Date.now()
+    },
     removeAsset(state, action: PayloadAction<string>) {
       state.items = state.items.filter((a) => a.id !== action.payload)
     },
@@ -40,5 +86,5 @@ const assetsSlice = createSlice({
   },
 })
 
-export const { addAsset, updateAsset, removeAsset, adjustBalance } = assetsSlice.actions
+export const { addAsset, updateAsset, removeAsset, adjustBalance, adjustHolding } = assetsSlice.actions
 export default assetsSlice.reducer

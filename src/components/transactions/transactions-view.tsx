@@ -1,19 +1,18 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, Plus, Scale } from "lucide-react"
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Plus, Scale } from "lucide-react"
 import { Money } from "@/components/money"
 import { PageHeader } from "@/components/page-header"
 import { ResponsiveDialog } from "@/components/responsive-dialog"
 import { TransactionForm } from "@/components/transactions/transaction-form"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { assetTitle } from "@/lib/assets"
+import { assetTitle, holdingUnit } from "@/lib/assets"
 import { monthlySummary, shiftMonth } from "@/lib/cashflow"
-import { formatDate, formatMonth, monthKey } from "@/lib/format"
+import { formatDate, formatMonth, formatNumber, monthKey } from "@/lib/format"
 import type { Asset, Transaction, TransactionType } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useAppSelector } from "@/store/hooks"
@@ -43,6 +42,19 @@ export function TransactionsView() {
   const accountName = (id?: string) => {
     const a = id ? assets.find((x) => x.id === id) : undefined
     return a ? assetTitle(a as Asset) : undefined
+  }
+  /** "BCA → Bank Jago" for transfers (CC marks a credit card), the account otherwise. */
+  const route = (t: Transaction) => {
+    const name = (id?: string, field?: string) => {
+      const n = accountName(id)
+      if (!n) return n
+      if (field === "credit") return `${n} CC`
+      const a = field === "holding" ? assets.find((x) => x.id === id) : undefined
+      const unit = a ? holdingUnit(a as Asset) : null
+      return unit && t.qty ? `${n} ${formatNumber(t.qty)} ${unit}` : n
+    }
+    if (t.type === "transfer") return `${name(t.accountId, t.accountField) ?? "?"} → ${name(t.toAccountId, t.toAccountField) ?? "?"}`
+    return name(t.accountId, t.accountField)
   }
   const isCurrent = month === monthKey()
 
@@ -94,6 +106,7 @@ export function TransactionsView() {
           <TabsTrigger value="all">All</TabsTrigger>
           <TabsTrigger value="income">Pemasukan</TabsTrigger>
           <TabsTrigger value="expense">Pengeluaran</TabsTrigger>
+          <TabsTrigger value="transfer">Transfer</TabsTrigger>
         </TabsList>
       </Tabs>
 
@@ -128,15 +141,10 @@ export function TransactionsView() {
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-medium">{t.category}</p>
                             <p className="truncate text-xs text-muted-foreground">
-                              {[accountName(t.accountId), t.accountField === "credit" ? "CC" : null, t.notes].filter(Boolean).join(" · ") ||
-                                "—"}
+                              {[route(t), t.notes].filter(Boolean).join(" · ") || "—"}
                             </p>
                           </div>
-                          <Money
-                            value={t.type === "income" ? t.amount : -t.amount}
-                            signed
-                            className={cn("text-sm font-medium", t.type === "income" ? "text-positive" : "text-foreground")}
-                          />
+                          <TxAmount t={t} className="text-sm" />
                         </button>
                       </li>
                     ))}
@@ -175,20 +183,11 @@ export function TransactionsView() {
                       </div>
                     </TableCell>
                     <TableCell className="text-muted-foreground">
-                      {accountName(t.accountId) ?? "—"}
-                      {t.accountField === "credit" && (
-                        <Badge variant="outline" className="ml-1.5 text-[10px]">
-                          CC
-                        </Badge>
-                      )}
+                      {route(t) ?? "—"}
                     </TableCell>
                     <TableCell className="max-w-56 truncate text-muted-foreground">{t.notes ?? ""}</TableCell>
                     <TableCell className="pr-4 text-right">
-                      <Money
-                        value={t.type === "income" ? t.amount : -t.amount}
-                        signed
-                        className={cn("font-medium", t.type === "income" && "text-positive")}
-                      />
+                      <TxAmount t={t} />
                     </TableCell>
                   </TableRow>
                 ))}
@@ -255,14 +254,38 @@ function SummaryCard({
   )
 }
 
+/** Transfers aren't gains or losses: shown unsigned and neutral, with the fee (the only real cost) noted. */
+function TxAmount({ t, className }: { t: Transaction; className?: string }) {
+  if (t.type === "transfer")
+    return (
+      <span className={cn("text-right", className)}>
+        <Money value={t.amount} className="block font-medium" />
+        {!!t.fee && (
+          <span className="block text-[11px] text-negative">
+            fee <Money value={-t.fee} />
+          </span>
+        )}
+      </span>
+    )
+  return (
+    <Money
+      value={t.type === "income" ? t.amount : -t.amount}
+      signed
+      className={cn("font-medium", className, t.type === "income" && "text-positive")}
+    />
+  )
+}
+
 function TypeIcon({ type, small }: { type: TransactionType; small?: boolean }) {
-  const Icon = type === "income" ? ArrowDownLeft : ArrowUpRight
+  const Icon = type === "income" ? ArrowDownLeft : type === "transfer" ? ArrowLeftRight : ArrowUpRight
   return (
     <span
       className={cn(
         "flex shrink-0 items-center justify-center rounded-full",
         small ? "size-7" : "size-10",
-        type === "income" ? "bg-positive/12 text-positive" : "bg-negative/10 text-negative",
+        type === "income" && "bg-positive/12 text-positive",
+        type === "expense" && "bg-negative/10 text-negative",
+        type === "transfer" && "bg-primary/10 text-primary dark:bg-white/10 dark:text-foreground",
       )}
     >
       <Icon className={small ? "size-3.5" : "size-4"} />

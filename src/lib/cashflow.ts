@@ -5,7 +5,9 @@ export function monthlySummary(items: Transaction[], month: string) {
   let expense = 0
   for (const t of items) {
     if (!t.date.startsWith(month)) continue
+    // Moving money between your own accounts isn't income or spending; only a transfer fee is.
     if (t.type === "income") income += t.amount
+    else if (t.type === "transfer") expense += t.fee ?? 0
     else expense += t.amount
   }
   return { income, expense, net: income - expense }

@@ -114,8 +114,9 @@ export type Asset =
 
 export type LiquidAsset = BankAsset | DigitalBankAsset | EcommerceAsset | CashAsset | PettyCashAsset
 
-export type TransactionType = "income" | "expense"
-export type AccountField = "balance" | "credit"
+export type TransactionType = "income" | "expense" | "transfer"
+/** Which part of an asset a transaction touches. `holding` = units of an investment (sell/buy via transfer). */
+export type AccountField = "balance" | "credit" | "holding"
 
 export interface Transaction {
   id: string
@@ -127,6 +128,13 @@ export interface Transaction {
   accountId?: string
   accountField: AccountField
   affectsBalance: boolean
+  /** Transfers only: destination. `credit` on a digital bank means paying off its credit card. */
+  toAccountId?: string
+  toAccountField?: AccountField
+  /** Transfers only: fee taken from the source account; counted as an expense. */
+  fee?: number
+  /** Transfers with an investment side: units sold or bought (lots, shares, coins, grams). Unused for mutual funds. */
+  qty?: number
   createdAt: number
   updatedAt?: number
 }

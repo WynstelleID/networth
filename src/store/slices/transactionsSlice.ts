@@ -1,7 +1,8 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 import type { Transaction } from "@/lib/types"
 import { applyMerged, hydrate, resetAll } from "../actions"
-import { adjustBalance } from "./assetsSlice"
+import { usdIdrRate } from "@/lib/valuation"
+import { adjustBalance, adjustHolding } from "./assetsSlice"
 import type { AppThunk } from "../index"
 
 export interface TransactionsState {
@@ -15,7 +16,9 @@ const transactionsSlice = createSlice({
   initialState: initialTransactionsState,
   reducers: {
     upsertTransaction(state, action: PayloadAction<Transaction>) {
-      const tx = { ...action.payload, updatedAt: Date.now() }
+      const now = Date.now()
+      // createdAt 0 = new transaction; stamped here so components stay free of impure calls.
+      const tx = { ...action.payload, createdAt: action.payload.createdAt || now, updatedAt: now }
       const i = state.items.findIndex((t) => t.id === tx.id)
       if (i === -1) state.items.push(tx)
       else state.items[i] = tx
@@ -36,13 +39,41 @@ const transactionsSlice = createSlice({
 export const { upsertTransaction, deleteTransaction } = transactionsSlice.actions
 
 /** Income adds to a balance; expense subtracts. On a credit card the sign flips: spending raises usage. */
+/** Adds money to an account: raises a balance, or lowers credit card usage. Negative takes money out. */
+const move = (id: string, field: Transaction["accountField"], amount: number) =>
+  adjustBalance({ id, field, delta: field === "credit" ? -amount : amount })
+
+/**
+ * Income adds to the account; expense takes from it (on a credit card, spending raises usage).
+ * A transfer takes amount + fee from the source and adds amount to the destination.
+ * With an investment side it's a sale (holding → account: units leave, money arrives) or a purchase
+ * (account → holding: money + fee leave, units arrive and the cost basis grows by amount + fee).
+ * `direction` -1 undoes a previously applied transaction (edit or delete).
+ */
 const applyEffect =
   (tx: Transaction, direction: 1 | -1): AppThunk =>
-  (dispatch) => {
+  (dispatch, getState) => {
     if (!tx.affectsBalance || !tx.accountId) return
-    const sign = tx.type === "income" ? 1 : -1
-    const fieldSign = tx.accountField === "credit" ? -1 : 1
-    dispatch(adjustBalance({ id: tx.accountId, field: tx.accountField, delta: tx.amount * sign * fieldSign * direction }))
+    if (tx.type === "transfer") {
+      const fee = tx.fee ?? 0
+      const state = getState()
+      const isMutual = (id?: string) => state.assets.items.find((a) => a.id === id)?.category === "mutual"
+
+      if (tx.accountField === "holding") {
+        const units = isMutual(tx.accountId) ? tx.amount + fee : (tx.qty ?? 0)
+        dispatch(adjustHolding({ id: tx.accountId, units: -units * direction, cost: 0 }))
+      } else dispatch(move(tx.accountId, tx.accountField, -(tx.amount + fee) * direction))
+
+      if (!tx.toAccountId) return
+      if (tx.toAccountField === "holding") {
+        const cost = (tx.amount + fee) * direction
+        const rate = usdIdrRate(state.prices)
+        const units = isMutual(tx.toAccountId) ? tx.amount : (tx.qty ?? 0)
+        dispatch(adjustHolding({ id: tx.toAccountId, units: units * direction, cost, costUsd: rate ? cost / rate : 0 }))
+      } else dispatch(move(tx.toAccountId, tx.toAccountField ?? "balance", tx.amount * direction))
+      return
+    }
+    dispatch(move(tx.accountId, tx.accountField, (tx.type === "income" ? tx.amount : -tx.amount) * direction))
   }
 
 export const saveTransaction =

@@ -48,6 +48,42 @@ export function assetSubtitle(a: Asset): string {
   }
 }
 
+export const INVESTMENT_CATEGORIES = ["idx", "us", "crypto", "gold", "mutual"] as const
+
+/** Unit an investment is counted in, for sell/buy quantities. Mutual funds are counted in rupiah instead. */
+export function holdingUnit(a: Asset) {
+  switch (a.category) {
+    case "idx":
+      return "lot"
+    case "us":
+      return "sh"
+    case "crypto":
+      return a.symbol
+    case "gold":
+      return "g"
+    default:
+      return null
+  }
+}
+
+/** Current units held: lots, shares, coins, grams; rupiah value for mutual funds. */
+export function holdingUnits(a: Asset) {
+  switch (a.category) {
+    case "idx":
+      return a.lots
+    case "us":
+      return a.shares
+    case "crypto":
+      return a.amount
+    case "gold":
+      return a.grams
+    case "mutual":
+      return a.currentValue
+    default:
+      return 0
+  }
+}
+
 /** Flat string form state shared by every category. Numbers typed with decimals stay strings until save. */
 export interface AssetDraft {
   category: AssetCategory
