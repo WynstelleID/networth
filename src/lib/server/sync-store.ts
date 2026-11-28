@@ -15,19 +15,43 @@ export interface SyncStore {
   put(vault: string, data: unknown, tokenHash: string, cond: { etag: string } | { create: true }): Promise<string | null>
 }
 
+export class StorageTimeoutError extends Error {}
+
+const withTimeout = <T,>(p: Promise<T>, ms: number, what: string) =>
+  Promise.race([
+    p,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new StorageTimeoutError(`${what} timed out after ${ms / 1000}s`)), ms)),
+  ])
+
+/**
+ * Created per request: Netlify injects Blobs credentials for each invocation, so a store cached across
+ * requests can carry a stale context. Reads try strong consistency first and fall back to the edge cache.
+ */
 function netlifyStore(): SyncStore {
-  const store = getStore({ name: "networth-sync", consistency: "strong" })
+  const store = getStore("networth-sync")
+  const read = async (vault: string, consistency: "strong" | "eventual") => {
+    const hit = await withTimeout(store.getWithMetadata(vault, { type: "json", consistency }), 6000, `Blobs ${consistency} read`)
+    if (!hit?.etag) return null
+    return { data: hit.data, tokenHash: String(hit.metadata.tokenHash ?? ""), etag: hit.etag }
+  }
   return {
     async get(vault) {
-      const hit = await store.getWithMetadata(vault, { type: "json" })
-      if (!hit?.etag) return null
-      return { data: hit.data, tokenHash: String(hit.metadata.tokenHash ?? ""), etag: hit.etag }
+      try {
+        return await read(vault, "strong")
+      } catch (e) {
+        if (!(e instanceof StorageTimeoutError)) throw e
+        return read(vault, "eventual")
+      }
     },
     async put(vault, data, tokenHash, cond) {
-      const res = await store.setJSON(vault, data, {
-        metadata: { tokenHash, updatedAt: Date.now() },
-        ...("create" in cond ? { onlyIfNew: true } : { onlyIfMatch: cond.etag }),
-      })
+      const res = await withTimeout(
+        store.setJSON(vault, data, {
+          metadata: { tokenHash, updatedAt: Date.now() },
+          ...("create" in cond ? { onlyIfNew: true } : { onlyIfMatch: cond.etag }),
+        }),
+        8000,
+        "Blobs write",
+      )
       return res.modified ? (res.etag ?? null) : null
     },
   }
@@ -60,15 +84,36 @@ function fileStore(): SyncStore {
   }
 }
 
-let cached: SyncStore | null = null
+let backend: "netlify" | "file" | null = null
+
+export function syncBackend() {
+  return backend
+}
 
 export function syncStore(): SyncStore {
-  if (cached) return cached
+  if (backend === "file") return fileStore()
   try {
-    cached = netlifyStore()
+    const store = netlifyStore()
+    backend = "netlify"
+    return store
   } catch (e) {
     if ((e as Error)?.name !== "MissingBlobsEnvironmentError") throw e
-    cached = fileStore()
+    backend = "file"
+    return fileStore()
   }
-  return cached
+}
+
+/** Read-only probe of a key that never exists. Reports which read modes respond, for /api/sync/health. */
+export async function probeBlobs() {
+  const probe = async (consistency: "strong" | "eventual") => {
+    const t0 = Date.now()
+    try {
+      await withTimeout(getStore("networth-sync").get("health-probe", { consistency }), 6000, `${consistency} read`)
+      return { ok: true, ms: Date.now() - t0 }
+    } catch (e) {
+      return { ok: false, ms: Date.now() - t0, error: `${(e as Error).name}: ${(e as Error).message}`.slice(0, 300) }
+    }
+  }
+  const [eventual, strong] = await Promise.all([probe("eventual"), probe("strong")])
+  return { eventual, strong }
 }
