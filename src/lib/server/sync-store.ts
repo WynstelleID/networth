@@ -17,6 +17,16 @@ export interface SyncStore {
 
 export class StorageTimeoutError extends Error {}
 
+type Fetch = typeof globalThis.fetch
+
+/** Next.js patches global fetch for its data cache; the Blobs client needs the plain one. */
+export function rawFetch(): Fetch {
+  const f = globalThis.fetch as Fetch & { _nextOriginalFetch?: Fetch }
+  return f._nextOriginalFetch ?? f
+}
+
+const blobs = (fetch: Fetch = rawFetch()) => getStore({ name: "networth-sync", fetch })
+
 const withTimeout = <T,>(p: Promise<T>, ms: number, what: string) =>
   Promise.race([
     p,
@@ -28,7 +38,7 @@ const withTimeout = <T,>(p: Promise<T>, ms: number, what: string) =>
  * requests can carry a stale context. Reads try strong consistency first and fall back to the edge cache.
  */
 function netlifyStore(): SyncStore {
-  const store = getStore("networth-sync")
+  const store = blobs()
   const read = async (vault: string, consistency: "strong" | "eventual") => {
     const hit = await withTimeout(store.getWithMetadata(vault, { type: "json", consistency }), 6000, `Blobs ${consistency} read`)
     if (!hit?.etag) return null
@@ -103,17 +113,43 @@ export function syncStore(): SyncStore {
   }
 }
 
-/** Read-only probe of a key that never exists. Reports which read modes respond, for /api/sync/health. */
-export async function probeBlobs() {
-  const probe = async (consistency: "strong" | "eventual") => {
-    const t0 = Date.now()
-    try {
-      await withTimeout(getStore("networth-sync").get("health-probe", { consistency }), 6000, `${consistency} read`)
-      return { ok: true, ms: Date.now() - t0 }
-    } catch (e) {
-      return { ok: false, ms: Date.now() - t0, error: `${(e as Error).name}: ${(e as Error).message}`.slice(0, 300) }
-    }
+async function timed(fn: () => Promise<unknown>, label: string) {
+  const t0 = Date.now()
+  try {
+    const out = await withTimeout(fn(), 5000, label)
+    return { ok: true, ms: Date.now() - t0, ...(typeof out === "object" && out ? out : {}) }
+  } catch (e) {
+    return { ok: false, ms: Date.now() - t0, error: `${(e as Error).name}: ${(e as Error).message}`.slice(0, 300) }
   }
-  const [eventual, strong] = await Promise.all([probe("eventual"), probe("strong")])
-  return { eventual, strong }
+}
+
+/**
+ * Read-only diagnostics for /api/sync/health: reads a key that never exists with the plain and the Next-patched
+ * fetch, and pings the Blobs hosts directly. Reports host names and status codes only, never the token.
+ */
+export async function probeBlobs() {
+  let ctx: { edgeURL?: string; uncachedEdgeURL?: string; primaryRegion?: string } = {}
+  try {
+    ctx = JSON.parse(Buffer.from(process.env.NETLIFY_BLOBS_CONTEXT ?? "", "base64").toString("utf8"))
+  } catch {}
+  const host = (u?: string) => (u ? new URL(u).host : null)
+  const ping = (u?: string) => () =>
+    u ? rawFetch()(u, { method: "HEAD", cache: "no-store" }).then((r) => ({ status: r.status })) : Promise.reject(new Error("no url"))
+
+  const [rawEventual, rawStrong, patchedEventual, edge, uncachedEdge] = await Promise.all([
+    timed(() => blobs().get("health-probe", { consistency: "eventual" }), "raw-fetch eventual read"),
+    timed(() => blobs().get("health-probe", { consistency: "strong" }), "raw-fetch strong read"),
+    timed(() => blobs(globalThis.fetch).get("health-probe", { consistency: "eventual" }), "patched-fetch eventual read"),
+    timed(ping(ctx.edgeURL), "edge ping"),
+    timed(ping(ctx.uncachedEdgeURL), "uncached edge ping"),
+  ])
+  return {
+    hosts: { edge: host(ctx.edgeURL), uncachedEdge: host(ctx.uncachedEdgeURL), region: ctx.primaryRegion ?? null },
+    fetchPatched: rawFetch() !== globalThis.fetch,
+    rawEventual,
+    rawStrong,
+    patchedEventual,
+    edge,
+    uncachedEdge,
+  }
 }
