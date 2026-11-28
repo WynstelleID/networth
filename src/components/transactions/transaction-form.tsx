@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { assetTitle } from "@/lib/assets"
+import { isForeign } from "@/lib/currency"
 import { CATEGORY_MAP, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/categories"
 import { todayKey, uid } from "@/lib/format"
 import type { AccountField, Transaction, TransactionType } from "@/lib/types"
@@ -110,15 +111,15 @@ export function TransactionForm({ tx, defaultType = "expense", onDone }: { tx?: 
           <SelectContent position="popper">
             <SelectItem value={NONE}>No account</SelectItem>
             {accounts.length > 0 && <SelectSeparator />}
-            {accounts.map((a) => (
+            {accounts.filter((a) => !isForeign("currency" in a ? a.currency : undefined)).map((a) => (
               <SelectItem key={a.id} value={`${a.id}:balance`}>
                 {assetTitle(a)}
                 <span className="text-muted-foreground">· {CATEGORY_MAP[a.category].label}</span>
               </SelectItem>
             ))}
-            {accounts.some((a) => a.category === "digital") && <SelectSeparator />}
+            {accounts.some((a) => a.category === "digital" && !isForeign(a.currency)) && <SelectSeparator />}
             {accounts
-              .filter((a) => a.category === "digital")
+              .filter((a) => a.category === "digital" && !isForeign(a.currency))
               .map((a) => (
                 <SelectItem key={`${a.id}-cc`} value={`${a.id}:credit`}>
                   {assetTitle(a)}

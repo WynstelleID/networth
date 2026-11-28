@@ -1,3 +1,4 @@
+import { type Currency, isForeign } from "./currency"
 import type { Asset, AssetCategory, GoldBrand } from "./types"
 import type { PricesState } from "@/store/slices/pricesSlice"
 import type { SettingsState } from "@/store/slices/settingsSlice"
@@ -18,6 +19,13 @@ export function goldPricePerGram(brand: GoldBrand, prices: PricesState, basis: S
 
 export function usdIdrRate(prices: PricesState) {
   return prices.manual.usdIdr ?? prices.usdIdr ?? 0
+}
+
+/** IDR per unit. USD honours the manual override from Settings. */
+export function fxRate(code: Currency | undefined, prices: PricesState) {
+  if (!isForeign(code)) return 1
+  if (code === "USD") return usdIdrRate(prices) || prices.fx?.USD || 0
+  return prices.fx?.[code] ?? 0
 }
 
 export function valueAsset(a: Asset, prices: PricesState, settings: SettingsState): Valuation {
@@ -46,11 +54,18 @@ export function valueAsset(a: Asset, prices: PricesState, settings: SettingsStat
     }
     case "mutual":
       return { value: a.currentValue, liability: 0, cost: a.investedAmount, priceMissing: false }
-    case "digital":
-      return { value: a.balance, liability: a.creditUsed || 0, priceMissing: false }
+    case "digital": {
+      const rate = fxRate(a.currency, prices)
+      return { value: a.balance * rate, liability: a.creditUsed || 0, priceMissing: !rate }
+    }
     case "crypto": {
       const p = a.manualPriceIdr || prices.crypto[a.coinId]?.idr || 0
       return { value: a.amount * p, liability: 0, priceMissing: !p }
+    }
+    case "cash":
+    case "bank": {
+      const rate = fxRate(a.currency, prices)
+      return { value: a.balance * rate, liability: 0, priceMissing: !rate }
     }
     default:
       return { value: a.balance, liability: 0, priceMissing: false }

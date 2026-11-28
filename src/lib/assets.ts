@@ -1,4 +1,5 @@
 import { CATEGORY_MAP, FUND_TYPES, GOLD_BRANDS } from "./categories"
+import { type Currency, formatCurrency, isForeign } from "./currency"
 import { formatNumber, formatUSD } from "./format"
 import type { Asset, AssetCategory, GoldBrand, MutualFundType } from "./types"
 
@@ -14,6 +15,8 @@ export function assetTitle(a: Asset): string {
       return a.name ? `${a.platform} · ${a.name}` : a.platform
     case "crypto":
       return a.symbol
+    case "cash":
+      return a.name || (isForeign(a.currency) ? `Cash ${a.currency}` : "Cash")
     case "gold":
       return a.name || `${GOLD_BRANDS.find((b) => b.id === a.brand)?.label ?? "Gold"} ${formatNumber(a.grams)} g`
     default:
@@ -34,7 +37,12 @@ export function assetSubtitle(a: Asset): string {
     case "crypto":
       return `${formatNumber(a.amount)} · ${a.platform}`
     case "digital":
-      return a.creditUsed ? "Savings + credit card" : "Savings"
+      return [isForeign(a.currency) ? `${formatCurrency(a.balance, a.currency)} · valas` : "Savings", a.creditUsed ? "credit card" : null]
+        .filter(Boolean)
+        .join(" + ")
+    case "bank":
+    case "cash":
+      return isForeign(a.currency) ? `${formatCurrency(a.balance, a.currency)} · valas` : (a.notes ?? "")
     default:
       return a.notes ?? ""
   }
@@ -69,6 +77,9 @@ export interface AssetDraft {
   symbol: string
   amount: string
   manualPriceIdr?: number
+  currency: Currency
+  /** Balance typed in a foreign currency (decimals allowed). */
+  fxAmount: string
 }
 
 export function emptyDraft(category: AssetCategory): AssetDraft {
@@ -78,6 +89,8 @@ export function emptyDraft(category: AssetCategory): AssetDraft {
     notes: "",
     brand: "antam",
     grams: "",
+    currency: "IDR",
+    fxAmount: "",
     ticker: "",
     lots: "",
     shares: "",
@@ -105,15 +118,17 @@ export function draftFromAsset(a: Asset): AssetDraft {
     case "us":
       return { ...d, ticker: a.ticker, shares: s(a.shares), avgPriceUsd: s(a.avgPriceUsd), currentPriceUsd: s(a.currentPriceUsd) }
     case "bank":
-      return { ...d, institution: a.institution, balance: a.balance }
+      return { ...d, institution: a.institution, ...balanceDraft(a) }
     case "mutual":
       return { ...d, fundType: a.fundType, manager: a.manager ?? "", investedAmount: a.investedAmount, currentValue: a.currentValue }
     case "digital":
-      return { ...d, institution: a.institution, balance: a.balance, creditLimit: a.creditLimit, creditUsed: a.creditUsed }
+      return { ...d, institution: a.institution, ...balanceDraft(a), creditLimit: a.creditLimit, creditUsed: a.creditUsed }
     case "ecommerce":
       return { ...d, platform: a.platform, balance: a.balance }
     case "crypto":
       return { ...d, platform: a.platform, coinId: a.coinId, symbol: a.symbol, amount: s(a.amount), manualPriceIdr: a.manualPriceIdr }
+    case "cash":
+      return { ...d, ...balanceDraft(a) }
     default:
       return { ...d, balance: a.balance }
   }
@@ -123,6 +138,14 @@ const num = (v: string) => {
   const n = parseFloat(v)
   return Number.isFinite(n) ? n : 0
 }
+
+/** Foreign balances live in fxAmount (decimals); rupiah balances in balance (whole numbers). */
+function balanceDraft(a: { balance: number; currency?: Currency }): Partial<AssetDraft> {
+  return isForeign(a.currency) ? { currency: a.currency, fxAmount: s(a.balance) } : { currency: "IDR", balance: a.balance }
+}
+
+const balanceFromDraft = (d: AssetDraft) =>
+  isForeign(d.currency) ? { currency: d.currency, balance: num(d.fxAmount) } : { balance: d.balance ?? 0 }
 
 export function assetFromDraft(d: AssetDraft, id: string, createdAt: number): Asset {
   const base = { id, name: d.name.trim(), notes: d.notes.trim() || undefined, createdAt, updatedAt: Date.now() }
@@ -141,11 +164,18 @@ export function assetFromDraft(d: AssetDraft, id: string, createdAt: number): As
         currentPriceUsd: num(d.currentPriceUsd) || num(d.avgPriceUsd),
       }
     case "bank":
-      return { ...base, category: "bank", institution: d.institution.trim(), balance: d.balance ?? 0 }
+      return { ...base, category: "bank", institution: d.institution.trim(), ...balanceFromDraft(d) }
     case "mutual":
       return { ...base, category: "mutual", fundType: d.fundType, manager: d.manager.trim() || undefined, investedAmount: d.investedAmount, currentValue: d.currentValue ?? d.investedAmount ?? 0 }
     case "digital":
-      return { ...base, category: "digital", institution: d.institution.trim(), balance: d.balance ?? 0, creditLimit: d.creditLimit, creditUsed: d.creditUsed ?? 0 }
+      return {
+        ...base,
+        category: "digital",
+        institution: d.institution.trim(),
+        ...balanceFromDraft(d),
+        creditLimit: d.creditLimit,
+        creditUsed: d.creditUsed ?? 0,
+      }
     case "ecommerce":
       return { ...base, category: "ecommerce", platform: d.platform.trim(), balance: d.balance ?? 0 }
     case "crypto":
@@ -159,7 +189,7 @@ export function assetFromDraft(d: AssetDraft, id: string, createdAt: number): As
         manualPriceIdr: d.manualPriceIdr,
       }
     case "cash":
-      return { ...base, category: "cash", balance: d.balance ?? 0 }
+      return { ...base, category: "cash", ...balanceFromDraft(d) }
     case "petty":
       return { ...base, category: "petty", balance: d.balance ?? 0 }
   }

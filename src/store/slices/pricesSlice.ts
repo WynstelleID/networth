@@ -14,6 +14,8 @@ export interface PricesState {
   crypto: Record<string, CoinQuote>
   cryptoUpdated: number | null
   usdIdr: number | null
+  /** IDR per unit of foreign currencies (USD, SGD, …). */
+  fx: Record<string, number>
   trackedCoins: string[]
   manual: {
     gold: Partial<Record<GoldBrand, number>>
@@ -32,6 +34,7 @@ export const initialPricesState: PricesState = {
   crypto: {},
   cryptoUpdated: null,
   usdIdr: null,
+  fx: {},
   trackedCoins: DEFAULT_COINS,
   manual: { gold: {} },
   lastUpdated: null,
@@ -44,6 +47,7 @@ interface FetchResult {
   gold: GoldQuotes | null
   crypto: Record<string, CoinQuote> | null
   usdIdr: number | null
+  fx: Record<string, number> | null
   errors: string[]
   at: number
 }
@@ -62,7 +66,7 @@ export const fetchPrices = createAsyncThunk<FetchResult, { force?: boolean } | v
       }),
       fetch(`/api/crypto?ids=${[...coins].join(",")}`).then(async (r) => {
         if (!r.ok) throw new Error(`Crypto API ${r.status}`)
-        return (await r.json()) as { prices: Record<string, CoinQuote>; usdIdr: number | null }
+        return (await r.json()) as { prices: Record<string, CoinQuote>; usdIdr: number | null; fx?: Record<string, number> }
       }),
     ])
     const errors: string[] = []
@@ -73,6 +77,7 @@ export const fetchPrices = createAsyncThunk<FetchResult, { force?: boolean } | v
       gold: goldRes.status === "fulfilled" ? goldRes.value.prices : null,
       crypto: cryptoRes.status === "fulfilled" ? cryptoRes.value.prices : null,
       usdIdr: cryptoRes.status === "fulfilled" ? cryptoRes.value.usdIdr : null,
+      fx: cryptoRes.status === "fulfilled" ? (cryptoRes.value.fx ?? null) : null,
       errors,
       at: Date.now(),
     }
@@ -82,6 +87,8 @@ export const fetchPrices = createAsyncThunk<FetchResult, { force?: boolean } | v
       const { prices } = getState()
       if (prices.status === "loading") return false
       if (arg && arg.force) return true
+      // Also fetch right away if exchange rates are missing (saved by an older version).
+      if (!prices.fx || !Object.keys(prices.fx).length) return true
       return !prices.lastUpdated || Date.now() - prices.lastUpdated >= PRICE_TTL_MS
     },
   },
@@ -138,6 +145,7 @@ const pricesSlice = createSlice({
         state.cryptoUpdated = payload.at
       }
       if (payload.usdIdr) state.usdIdr = payload.usdIdr
+      if (payload.fx && Object.keys(payload.fx).length) state.fx = { ...state.fx, ...payload.fx }
       state.lastUpdated = payload.at
       state.updatedAt = payload.at
       state.status = payload.errors.length ? "error" : "idle"

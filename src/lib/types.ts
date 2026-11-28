@@ -1,3 +1,5 @@
+import type { Currency } from "./currency"
+
 export type AssetCategory =
   | "gold"
   | "idx"
@@ -48,7 +50,9 @@ export interface UsStockAsset extends BaseAsset {
 export interface BankAsset extends BaseAsset {
   category: "bank"
   institution: string
+  /** In `currency` (IDR when absent). */
   balance: number
+  currency?: Currency
 }
 
 export interface MutualFundAsset extends BaseAsset {
@@ -62,7 +66,9 @@ export interface MutualFundAsset extends BaseAsset {
 export interface DigitalBankAsset extends BaseAsset {
   category: "digital"
   institution: string
+  /** Savings balance in `currency` (IDR when absent). Credit card usage is always IDR. */
   balance: number
+  currency?: Currency
   creditLimit?: number
   creditUsed: number
 }
@@ -84,7 +90,9 @@ export interface CryptoAsset extends BaseAsset {
 
 export interface CashAsset extends BaseAsset {
   category: "cash"
+  /** In `currency` (IDR when absent). Foreign cash (valas) is valued at the live rate. */
   balance: number
+  currency?: Currency
 }
 
 export interface PettyCashAsset extends BaseAsset {

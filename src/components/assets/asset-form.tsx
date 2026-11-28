@@ -12,7 +12,8 @@ import { assetFromDraft, type AssetDraft, draftFromAsset, emptyDraft, validateDr
 import { CATEGORIES, FUND_TYPES, GOLD_BRANDS, POPULAR_COINS } from "@/lib/categories"
 import { formatIDR, uid } from "@/lib/format"
 import type { Asset, AssetCategory, GoldBrand, MutualFundType } from "@/lib/types"
-import { valueAsset } from "@/lib/valuation"
+import { fxRate, valueAsset } from "@/lib/valuation"
+import { type Currency, FX_CURRENCIES, isForeign } from "@/lib/currency"
 import { useAppDispatch, useAppSelector } from "@/store/hooks"
 import { addAsset, removeAsset, updateAsset } from "@/store/slices/assetsSlice"
 import { addTrackedCoin, fetchPrices } from "@/store/slices/pricesSlice"
@@ -167,13 +168,13 @@ export function AssetForm({
         </div>
       )}
 
-      {d.category === "bank" && <AmountInput label="Balance" value={d.balance} onChange={(v) => set("balance", v)} />}
+      {d.category === "bank" && <BalanceInput d={d} set={set} label="Balance" />}
 
       {d.category === "digital" && (
         <>
           <div className="grid gap-3 rounded-lg border p-3">
-            <p className="text-xs font-medium">Savings / ATM balance · counted as asset</p>
-            <AmountInput label="Balance" value={d.balance} onChange={(v) => set("balance", v)} />
+            <p className="text-xs font-medium">Savings / ATM balance or pocket · counted as asset</p>
+            <BalanceInput d={d} set={set} label="Balance" />
           </div>
           <div className="grid gap-3 rounded-lg border border-dashed p-3">
             <p className="text-xs font-medium">Credit card · counted as liability</p>
@@ -284,9 +285,13 @@ export function AssetForm({
             label="Label (optional)"
             value={d.name}
             onChange={(v) => set("name", v)}
-            placeholder={d.category === "cash" ? "Wallet" : "Office drawer"}
+            placeholder={d.category === "petty" ? "Office drawer" : isForeign(d.currency) ? "Dollar notes" : "Wallet"}
           />
-          <AmountInput label="Amount" value={d.balance} onChange={(v) => set("balance", v)} />
+          {d.category === "cash" ? (
+            <BalanceInput d={d} set={set} label="Amount" />
+          ) : (
+            <AmountInput label="Amount" value={d.balance} onChange={(v) => set("balance", v)} />
+          )}
         </>
       )}
 
@@ -323,5 +328,56 @@ export function AssetForm({
         </Button>
       </div>
     </form>
+  )
+}
+
+/**
+ * Currency picker + amount. Rupiah uses the whole-number input; foreign currencies (valas) take decimals and are
+ * valued at the live rate. Foreign balances aren't offered as transaction accounts, since transactions are in IDR.
+ */
+function BalanceInput({
+  d,
+  set,
+  label,
+}: {
+  d: AssetDraft
+  set: <K extends keyof AssetDraft>(k: K, v: AssetDraft[K]) => void
+  label: string
+}) {
+  const prices = useAppSelector((s) => s.prices)
+  const rate = fxRate(d.currency, prices)
+  return (
+    <div className="grid grid-cols-[7.5rem_1fr] items-start gap-3">
+      <Field label="Currency">
+        <Select value={d.currency} onValueChange={(v) => set("currency", v as Currency)}>
+          <SelectTrigger className="h-11 w-full" aria-label="Currency">
+            <SelectValue>{d.currency}</SelectValue>
+          </SelectTrigger>
+          <SelectContent position="popper">
+            <SelectItem value="IDR">IDR · Rupiah</SelectItem>
+            {FX_CURRENCIES.map((c) => (
+              <SelectItem key={c.code} value={c.code}>
+                {c.code} · {c.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      {isForeign(d.currency) ? (
+        <DecimalInput
+          label={label}
+          value={d.fxAmount}
+          onChange={(v) => set("fxAmount", v)}
+          suffix={d.currency}
+          hint={
+            rate
+              ? `${formatIDR(rate)} per ${d.currency}, live rate. Not used for transactions.`
+              : `No ${d.currency} rate yet. Refresh prices in Settings.`
+          }
+        />
+      ) : (
+        <AmountInput label={label} value={d.balance} onChange={(v) => set("balance", v)} />
+      )}
+    </div>
   )
 }
