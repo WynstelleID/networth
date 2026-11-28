@@ -1,0 +1,189 @@
+import { CATEGORY_MAP, FUND_TYPES, GOLD_BRANDS } from "./categories"
+import { formatNumber, formatUSD } from "./format"
+import type { Asset, AssetCategory, GoldBrand, MutualFundType } from "./types"
+
+export function assetTitle(a: Asset): string {
+  switch (a.category) {
+    case "idx":
+    case "us":
+      return a.ticker
+    case "bank":
+    case "digital":
+      return a.name ? `${a.institution} · ${a.name}` : a.institution
+    case "ecommerce":
+      return a.name ? `${a.platform} · ${a.name}` : a.platform
+    case "crypto":
+      return a.symbol
+    case "gold":
+      return a.name || `${GOLD_BRANDS.find((b) => b.id === a.brand)?.label ?? "Gold"} ${formatNumber(a.grams)} g`
+    default:
+      return a.name || CATEGORY_MAP[a.category].label
+  }
+}
+
+export function assetSubtitle(a: Asset): string {
+  switch (a.category) {
+    case "gold":
+      return `${formatNumber(a.grams)} g · ${GOLD_BRANDS.find((b) => b.id === a.brand)?.label}`
+    case "idx":
+      return `${formatNumber(a.lots)} lot${a.name ? ` · ${a.name}` : ""}`
+    case "us":
+      return `${formatNumber(a.shares)} sh · ${formatUSD(a.currentPriceUsd)}`
+    case "mutual":
+      return [FUND_TYPES.find((f) => f.id === a.fundType)?.label, a.manager].filter(Boolean).join(" · ")
+    case "crypto":
+      return `${formatNumber(a.amount)} · ${a.platform}`
+    case "digital":
+      return a.creditUsed ? "Savings + credit card" : "Savings"
+    default:
+      return a.notes ?? ""
+  }
+}
+
+/** Flat string form state shared by every category. Numbers typed with decimals stay strings until save. */
+export interface AssetDraft {
+  category: AssetCategory
+  name: string
+  notes: string
+  brand: GoldBrand
+  grams: string
+  buyPricePerGram?: number
+  manualPricePerGram?: number
+  ticker: string
+  lots: string
+  avgPrice?: number
+  currentPrice?: number
+  shares: string
+  avgPriceUsd: string
+  currentPriceUsd: string
+  institution: string
+  balance?: number
+  creditLimit?: number
+  creditUsed?: number
+  fundType: MutualFundType
+  manager: string
+  investedAmount?: number
+  currentValue?: number
+  platform: string
+  coinId: string
+  symbol: string
+  amount: string
+  manualPriceIdr?: number
+}
+
+export function emptyDraft(category: AssetCategory): AssetDraft {
+  return {
+    category,
+    name: "",
+    notes: "",
+    brand: "antam",
+    grams: "",
+    ticker: "",
+    lots: "",
+    shares: "",
+    avgPriceUsd: "",
+    currentPriceUsd: "",
+    institution: "",
+    fundType: "money_market",
+    manager: "",
+    platform: "",
+    coinId: "bitcoin",
+    symbol: "BTC",
+    amount: "",
+  }
+}
+
+const s = (n: number | undefined) => (n ? String(n) : "")
+
+export function draftFromAsset(a: Asset): AssetDraft {
+  const d: AssetDraft = { ...emptyDraft(a.category), name: a.name, notes: a.notes ?? "" }
+  switch (a.category) {
+    case "gold":
+      return { ...d, brand: a.brand, grams: s(a.grams), buyPricePerGram: a.buyPricePerGram, manualPricePerGram: a.manualPricePerGram }
+    case "idx":
+      return { ...d, ticker: a.ticker, lots: s(a.lots), avgPrice: a.avgPrice, currentPrice: a.currentPrice }
+    case "us":
+      return { ...d, ticker: a.ticker, shares: s(a.shares), avgPriceUsd: s(a.avgPriceUsd), currentPriceUsd: s(a.currentPriceUsd) }
+    case "bank":
+      return { ...d, institution: a.institution, balance: a.balance }
+    case "mutual":
+      return { ...d, fundType: a.fundType, manager: a.manager ?? "", investedAmount: a.investedAmount, currentValue: a.currentValue }
+    case "digital":
+      return { ...d, institution: a.institution, balance: a.balance, creditLimit: a.creditLimit, creditUsed: a.creditUsed }
+    case "ecommerce":
+      return { ...d, platform: a.platform, balance: a.balance }
+    case "crypto":
+      return { ...d, platform: a.platform, coinId: a.coinId, symbol: a.symbol, amount: s(a.amount), manualPriceIdr: a.manualPriceIdr }
+    default:
+      return { ...d, balance: a.balance }
+  }
+}
+
+const num = (v: string) => {
+  const n = parseFloat(v)
+  return Number.isFinite(n) ? n : 0
+}
+
+export function assetFromDraft(d: AssetDraft, id: string, createdAt: number): Asset {
+  const base = { id, name: d.name.trim(), notes: d.notes.trim() || undefined, createdAt, updatedAt: Date.now() }
+  switch (d.category) {
+    case "gold":
+      return { ...base, category: "gold", brand: d.brand, grams: num(d.grams), buyPricePerGram: d.buyPricePerGram, manualPricePerGram: d.manualPricePerGram }
+    case "idx":
+      return { ...base, category: "idx", ticker: d.ticker.trim().toUpperCase(), lots: num(d.lots), avgPrice: d.avgPrice ?? 0, currentPrice: d.currentPrice ?? d.avgPrice ?? 0 }
+    case "us":
+      return {
+        ...base,
+        category: "us",
+        ticker: d.ticker.trim().toUpperCase(),
+        shares: num(d.shares),
+        avgPriceUsd: num(d.avgPriceUsd),
+        currentPriceUsd: num(d.currentPriceUsd) || num(d.avgPriceUsd),
+      }
+    case "bank":
+      return { ...base, category: "bank", institution: d.institution.trim(), balance: d.balance ?? 0 }
+    case "mutual":
+      return { ...base, category: "mutual", fundType: d.fundType, manager: d.manager.trim() || undefined, investedAmount: d.investedAmount, currentValue: d.currentValue ?? d.investedAmount ?? 0 }
+    case "digital":
+      return { ...base, category: "digital", institution: d.institution.trim(), balance: d.balance ?? 0, creditLimit: d.creditLimit, creditUsed: d.creditUsed ?? 0 }
+    case "ecommerce":
+      return { ...base, category: "ecommerce", platform: d.platform.trim(), balance: d.balance ?? 0 }
+    case "crypto":
+      return {
+        ...base,
+        category: "crypto",
+        platform: d.platform.trim(),
+        coinId: d.coinId.trim().toLowerCase(),
+        symbol: d.symbol.trim().toUpperCase() || d.coinId.toUpperCase(),
+        amount: num(d.amount),
+        manualPriceIdr: d.manualPriceIdr,
+      }
+    case "cash":
+      return { ...base, category: "cash", balance: d.balance ?? 0 }
+    case "petty":
+      return { ...base, category: "petty", balance: d.balance ?? 0 }
+  }
+}
+
+/** Returns a readable message for the first missing required field, or null. */
+export function validateDraft(d: AssetDraft): string | null {
+  switch (d.category) {
+    case "gold":
+      return num(d.grams) > 0 ? null : "Enter the weight in grams."
+    case "idx":
+      return !d.ticker.trim() ? "Enter the ticker, e.g. BBCA." : num(d.lots) > 0 ? null : "Enter the number of lots."
+    case "us":
+      return !d.ticker.trim() ? "Enter the ticker, e.g. VOO." : num(d.shares) > 0 ? null : "Enter the number of shares."
+    case "bank":
+    case "digital":
+      return d.institution.trim() ? null : "Enter the bank name."
+    case "ecommerce":
+      return d.platform.trim() ? null : "Enter the platform name."
+    case "mutual":
+      return d.name.trim() ? null : "Enter the fund name."
+    case "crypto":
+      return !d.coinId.trim() ? "Choose a coin." : num(d.amount) > 0 ? null : "Enter the amount held."
+    default:
+      return null
+  }
+}

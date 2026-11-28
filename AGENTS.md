@@ -7,3 +7,17 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Project notes
+
+- Stack: Next.js 16 (App Router, `cacheComponents` on), Tailwind v4, shadcn/ui (radix-nova, `cn` package), Redux Toolkit, next-themes, Recharts.
+- Verify: `npx tsc --noEmit && npx eslint src && npm run build`.
+- State lives in `src/store` (slices: assets, transactions, prices, settings, history, app). Persisted to `localStorage` key `networth:v1` by a listener middleware.
+- Listeners are registered on client mount (`store.startListeners()` in `components/providers.tsx`), never at store creation: RTK `startListening` calls `Math.random`, which fails prerendering under Cache Components.
+- The app renders a skeleton until `app.hydrated` is true, so no client-only values (Date, localStorage) reach the server render.
+- Price proxies: `app/api/gold` (logam-mulia-api: `anekalogam` for Antam, `galeri24` for UBS/Galeri 24) and `app/api/crypto` (CoinGecko). Client refetches at most once per 24 h (`PRICE_TTL_MS`).
+- Service worker `public/sw.js` registers in production only.
+- Design system (from UI UX Pro Max skill, "Personal Finance Tracker" profile): Glassmorphism + dark mode, trust blue `#1E40AF` / profit green `#059669`, bg `#0F172A`-family. Fonts: Plus Jakarta Sans (`font-display` for hero numbers and titles, `label-mono` for uppercase eyebrows, card titles via `font-heading`), Inter (body and UI). Tokens live in `src/app/globals.css`; use the `glass`, `animate-rise` (set `--i` for stagger), `font-display`, `label-mono` utilities instead of ad-hoc styles. Mobile touch targets are 44px (`h-11` / `size-11`).
+- Sync: `src/lib/sync/` (types, AES-GCM crypto, pure `mergeSyncData`), `src/store/sync.ts` (`runSync` pull → merge → conditional push with etag, retries on 409), `src/store/slices/syncSlice.ts` (key, status, tombstones). Server: `app/api/sync/route.ts` + `src/lib/server/sync-store.ts` (Netlify Blobs with strong consistency; file fallback in `.data/sync` outside Netlify). Synced: assets, transactions, tombstones, snapshots, prices, `goldValuation`/`autoAdjustBalance`. Device-only: `hideBalances`, sync key. Any new synced field needs an `updatedAt` bump so merges pick the newer copy.
+- RTK `listenerApi.condition()` only resolves on a future action; check current state first.
+- Deploy target: Netlify (`netlify.toml`). See README.

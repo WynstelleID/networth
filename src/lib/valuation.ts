@@ -1,0 +1,78 @@
+import type { Asset, AssetCategory, GoldBrand } from "./types"
+import type { PricesState } from "@/store/slices/pricesSlice"
+import type { SettingsState } from "@/store/slices/settingsSlice"
+
+export interface Valuation {
+  value: number
+  liability: number
+  cost?: number
+  priceMissing: boolean
+}
+
+export function goldPricePerGram(brand: GoldBrand, prices: PricesState, basis: SettingsState["goldValuation"]) {
+  const manual = prices.manual.gold[brand]
+  if (manual) return manual
+  const quote = brand === "other" ? prices.gold.antam : (prices.gold[brand] ?? prices.gold.antam)
+  return quote?.[basis] || quote?.sell || 0
+}
+
+export function usdIdrRate(prices: PricesState) {
+  return prices.manual.usdIdr ?? prices.usdIdr ?? 0
+}
+
+export function valueAsset(a: Asset, prices: PricesState, settings: SettingsState): Valuation {
+  switch (a.category) {
+    case "gold": {
+      const ppg = a.manualPricePerGram || goldPricePerGram(a.brand, prices, settings.goldValuation)
+      return {
+        value: a.grams * ppg,
+        liability: 0,
+        cost: a.buyPricePerGram ? a.buyPricePerGram * a.grams : undefined,
+        priceMissing: !ppg,
+      }
+    }
+    case "idx": {
+      const shares = a.lots * 100
+      return { value: shares * a.currentPrice, liability: 0, cost: shares * a.avgPrice, priceMissing: !a.currentPrice }
+    }
+    case "us": {
+      const rate = usdIdrRate(prices)
+      return {
+        value: a.shares * a.currentPriceUsd * rate,
+        liability: 0,
+        cost: a.shares * a.avgPriceUsd * rate,
+        priceMissing: !rate || !a.currentPriceUsd,
+      }
+    }
+    case "mutual":
+      return { value: a.currentValue, liability: 0, cost: a.investedAmount, priceMissing: false }
+    case "digital":
+      return { value: a.balance, liability: a.creditUsed || 0, priceMissing: false }
+    case "crypto": {
+      const p = a.manualPriceIdr || prices.crypto[a.coinId]?.idr || 0
+      return { value: a.amount * p, liability: 0, priceMissing: !p }
+    }
+    default:
+      return { value: a.balance, liability: 0, priceMissing: false }
+  }
+}
+
+export interface Totals {
+  assets: number
+  liabilities: number
+  netWorth: number
+  byCategory: Record<AssetCategory, number>
+}
+
+export function computeTotals(items: Asset[], prices: PricesState, settings: SettingsState): Totals {
+  const byCategory = {} as Record<AssetCategory, number>
+  let assets = 0
+  let liabilities = 0
+  for (const a of items) {
+    const v = valueAsset(a, prices, settings)
+    byCategory[a.category] = (byCategory[a.category] ?? 0) + v.value
+    assets += v.value
+    liabilities += v.liability
+  }
+  return { assets, liabilities, netWorth: assets - liabilities, byCategory }
+}
