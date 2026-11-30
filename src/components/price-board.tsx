@@ -28,6 +28,7 @@ export function PriceBoard({ variant, className }: { variant: "inline" | "strip"
   const items = [
     { label: "Antam", unit: "/g", value: goldPricePerGram("antam", prices, basis), icon: Gem, tone: "text-gold" },
     { label: "UBS", unit: "/g", value: goldPricePerGram("ubs", prices, basis), icon: Gem, tone: "text-gold" },
+    { label: "IHSG", unit: "", value: prices.stocks?.["^JKSE"] ?? 0, icon: Gem, tone: "text-primary", index: true },
     { label: "BTC", unit: "", value: prices.crypto.bitcoin?.idr ?? 0, icon: Bitcoin, tone: "text-[#f59e0b]" },
     { label: "USD", unit: "", value: usdIdrRate(prices), icon: DollarSign, tone: "text-positive" },
   ]
@@ -54,7 +55,7 @@ export function PriceBoard({ variant, className }: { variant: "inline" | "strip"
               {it.unit}
             </span>
             <span className="font-semibold tabular-nums">
-              {it.value ? (it.label === "BTC" ? formatIDRCompact(it.value) : formatIDR(it.value)) : "—"}
+              {it.value ? ("index" in it ? it.value.toLocaleString("id-ID", { maximumFractionDigits: 2 }) : it.label === "BTC" ? formatIDRCompact(it.value) : formatIDR(it.value)) : "-"}
             </span>
           </li>
         ))}

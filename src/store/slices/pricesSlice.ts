@@ -16,6 +16,8 @@ export interface PricesState {
   usdIdr: number | null
   /** IDR per unit of foreign currencies (USD, SGD, …). */
   fx: Record<string, number>
+  /** Last stock prices by Yahoo symbol (BBCA.JK in IDR, VOO in USD, ^JKSE = IHSG). */
+  stocks: Record<string, number>
   trackedCoins: string[]
   manual: {
     gold: Partial<Record<GoldBrand, number>>
@@ -35,6 +37,7 @@ export const initialPricesState: PricesState = {
   cryptoUpdated: null,
   usdIdr: null,
   fx: {},
+  stocks: {},
   trackedCoins: DEFAULT_COINS,
   manual: { gold: {} },
   lastUpdated: null,
@@ -48,6 +51,7 @@ interface FetchResult {
   crypto: Record<string, CoinQuote> | null
   usdIdr: number | null
   fx: Record<string, number> | null
+  stocks: Record<string, number> | null
   errors: string[]
   at: number
 }
@@ -59,6 +63,15 @@ export const fetchPrices = createAsyncThunk<FetchResult, { force?: boolean } | v
     const coins = new Set(state.prices.trackedCoins)
     for (const a of state.assets.items) if (a.category === "crypto" && a.coinId) coins.add(a.coinId)
     const force = _arg && _arg.force ? "?refresh=1" : ""
+    const symbols = new Set(["^JKSE"])
+    for (const a of state.assets.items) {
+      if (a.category === "idx" && a.ticker) symbols.add(`${a.ticker.toUpperCase()}.JK`)
+      if (a.category === "us" && a.ticker) symbols.add(a.ticker.toUpperCase())
+    }
+    const stockRes = await fetch(`/api/stocks?symbols=${encodeURIComponent([...symbols].join(","))}`)
+      .then(async (r) => (r.ok ? ((await r.json()) as { prices: Record<string, { price: number }> }).prices : null))
+      .catch(() => null)
+    const stocks = stockRes ? Object.fromEntries(Object.entries(stockRes).map(([k, v]) => [k, v.price])) : null
     const [goldRes, cryptoRes] = await Promise.allSettled([
       fetch(`/api/gold${force}`).then(async (r) => {
         if (!r.ok) throw new Error(`Gold API ${r.status}`)
@@ -78,6 +91,7 @@ export const fetchPrices = createAsyncThunk<FetchResult, { force?: boolean } | v
       crypto: cryptoRes.status === "fulfilled" ? cryptoRes.value.prices : null,
       usdIdr: cryptoRes.status === "fulfilled" ? cryptoRes.value.usdIdr : null,
       fx: cryptoRes.status === "fulfilled" ? (cryptoRes.value.fx ?? null) : null,
+      stocks,
       errors,
       at: Date.now(),
     }
@@ -146,6 +160,7 @@ const pricesSlice = createSlice({
       }
       if (payload.usdIdr) state.usdIdr = payload.usdIdr
       if (payload.fx && Object.keys(payload.fx).length) state.fx = { ...state.fx, ...payload.fx }
+      if (payload.stocks && Object.keys(payload.stocks).length) state.stocks = { ...state.stocks, ...payload.stocks }
       state.lastUpdated = payload.at
       state.updatedAt = payload.at
       state.status = payload.errors.length ? "error" : "idle"

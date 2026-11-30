@@ -40,16 +40,18 @@ export function valueAsset(a: Asset, prices: PricesState, settings: SettingsStat
       }
     }
     case "idx": {
+      // Live IDX price when fetched, otherwise the price typed in the form.
+      const price = prices.stocks?.[`${a.ticker.toUpperCase()}.JK`] || a.currentPrice
       const shares = a.lots * 100
-      return { value: shares * a.currentPrice, liability: 0, cost: shares * a.avgPrice, priceMissing: !a.currentPrice }
+      return { value: shares * price, liability: 0, cost: shares * a.avgPrice, priceMissing: !price }
     }
     case "us": {
       const rate = usdIdrRate(prices)
       return {
-        value: a.shares * a.currentPriceUsd * rate,
+        value: a.shares * (prices.stocks?.[a.ticker.toUpperCase()] || a.currentPriceUsd) * rate,
         liability: 0,
         cost: a.shares * a.avgPriceUsd * rate,
-        priceMissing: !rate || !a.currentPriceUsd,
+        priceMissing: !rate || !(prices.stocks?.[a.ticker.toUpperCase()] || a.currentPriceUsd),
       }
     }
     case "mutual":

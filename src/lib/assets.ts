@@ -1,6 +1,6 @@
 import { CATEGORY_MAP, FUND_TYPES, GOLD_BRANDS } from "./categories"
 import { type Currency, formatCurrency, isForeign } from "./currency"
-import { formatNumber, formatUSD } from "./format"
+import { formatNumber } from "./format"
 import type { Asset, AssetCategory, GoldBrand, MutualFundType } from "./types"
 
 export function assetTitle(a: Asset): string {
@@ -31,7 +31,7 @@ export function assetSubtitle(a: Asset): string {
     case "idx":
       return `${formatNumber(a.lots)} lot${a.name ? ` · ${a.name}` : ""}`
     case "us":
-      return `${formatNumber(a.shares)} sh · ${formatUSD(a.currentPriceUsd)}`
+      return `${formatNumber(a.shares)} sh${a.name ? ` · ${a.name}` : ""}`
     case "mutual":
       return [FUND_TYPES.find((f) => f.id === a.fundType)?.label, a.manager].filter(Boolean).join(" · ")
     case "crypto":
