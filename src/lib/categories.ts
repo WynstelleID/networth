@@ -31,8 +31,8 @@ export const CATEGORIES: CategoryMeta[] = [
   { id: "digital", label: "Bank Digital", description: "Digital banks", icon: Smartphone, color: "oklch(0.6 0.18 300)", liquid: true },
   { id: "ecommerce", label: "Saldo E-Commerce", description: "Held e-commerce balances", icon: ShoppingBag, color: "oklch(0.68 0.17 355)", liquid: true },
   { id: "crypto", label: "Crypto", description: "Cryptocurrency", icon: Bitcoin, color: "oklch(0.72 0.17 65)", liquid: false },
-  { id: "cash", label: "Cash", description: "Physical cash", icon: Wallet, color: "oklch(0.55 0.08 160)", liquid: true },
-  { id: "petty", label: "Petty Cash", description: "Daily cash reserve", icon: Coins, color: "oklch(0.6 0.03 250)", liquid: true },
+  { id: "cash", label: "Cash", description: "Cash kept at home, or foreign notes", icon: Coins, color: "oklch(0.55 0.08 160)", liquid: true },
+  { id: "petty", label: "Petty Cash", description: "Cash in your wallet", icon: Wallet, color: "oklch(0.6 0.03 250)", liquid: true },
 ]
 
 export const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map((c) => [c.id, c])) as Record<

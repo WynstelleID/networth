@@ -285,7 +285,7 @@ export function AssetForm({
             label="Label (optional)"
             value={d.name}
             onChange={(v) => set("name", v)}
-            placeholder={d.category === "petty" ? "Office drawer" : isForeign(d.currency) ? "Dollar notes" : "Wallet"}
+            placeholder={d.category === "petty" ? "Dompet" : isForeign(d.currency) ? "Dollar notes" : "At home"}
           />
           {d.category === "cash" ? (
             <BalanceInput d={d} set={set} label="Amount" />

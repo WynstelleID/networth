@@ -1,5 +1,7 @@
 "use client"
 
+import Link from "next/link"
+
 import { useMemo, useState } from "react"
 import { Plus } from "lucide-react"
 import { AssetForm } from "@/components/assets/asset-form"
@@ -88,7 +90,11 @@ export function AssetsView() {
                   <meta.icon className="size-5" aria-hidden />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h2 className="truncate text-sm font-semibold">{meta.label}</h2>
+                  <h2 className="truncate text-sm font-semibold">
+                    <Link href={`/assets/${meta.id}`} className="rounded-sm hover:underline">
+                      {meta.label}
+                    </Link>
+                  </h2>
                   <p className="truncate text-xs text-muted-foreground">
                     {meta.description} · {list.length}
                   </p>
@@ -126,9 +132,9 @@ export function AssetsView() {
                       const gain = v.cost ? v.value - v.cost : undefined
                       return (
                         <li key={a.id}>
-                          <button
+                          <Link
+                            href={`/asset?id=${a.id}`}
                             className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-muted/60 active:bg-muted md:px-5"
-                            onClick={() => setDialog({ mode: "edit", asset: a })}
                           >
                             <div className="min-w-0 flex-1">
                               <p
@@ -159,7 +165,7 @@ export function AssetsView() {
                                 </Badge>
                               )}
                             </div>
-                          </button>
+                          </Link>
                         </li>
                       )
                     })}

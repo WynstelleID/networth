@@ -154,5 +154,7 @@ export interface Snapshot {
   assets: number
   liabilities: number
   netWorth: number
+  /** Value of each asset (IDR) that day, keyed by asset id. Recorded from Nov 2026 on. */
+  byAsset?: Record<string, number>
   updatedAt?: number
 }

@@ -6,7 +6,7 @@ import {
   type ThunkAction,
 } from "@reduxjs/toolkit"
 import { todayKey } from "@/lib/format"
-import { computeTotals } from "@/lib/valuation"
+import { computeTotals, valueAsset } from "@/lib/valuation"
 import appReducer from "./slices/appSlice"
 import assetsReducer from "./slices/assetsSlice"
 import historyReducer, { recordSnapshot } from "./slices/historySlice"
@@ -62,9 +62,11 @@ function registerListeners(listener: Listener) {
       const existing = s.history.snapshots.find((x) => x.date === date)
       if (!s.assets.items.length && !existing) return
       const t = computeTotals(s.assets.items, s.prices, s.settings)
-      if (existing && existing.netWorth === t.netWorth && existing.assets === t.assets) return
+      const byAsset = Object.fromEntries(s.assets.items.map((a) => [a.id, Math.round(valueAsset(a, s.prices, s.settings).value)]))
+      // Transfers keep the totals equal but move value between assets, so compare per-asset values too.
+      if (existing && existing.netWorth === t.netWorth && existing.assets === t.assets && JSON.stringify(existing.byAsset) === JSON.stringify(byAsset)) return
       api.dispatch(
-        recordSnapshot({ date, assets: t.assets, liabilities: t.liabilities, netWorth: t.netWorth, updatedAt: Date.now() }),
+        recordSnapshot({ date, assets: t.assets, liabilities: t.liabilities, netWorth: t.netWorth, byAsset, updatedAt: Date.now() }),
       )
     },
   })
