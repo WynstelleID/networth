@@ -59,13 +59,20 @@ const applyEffect =
       const state = getState()
       const isMutual = (id?: string) => state.assets.items.find((a) => a.id === id)?.category === "mutual"
 
-      if (tx.accountField === "holding") {
+      // A foreign-currency balance (e.g. an SGD pocket) moves by qty in its own currency; the rupiah side moves by amount.
+      const foreignBal = (aid?: string, field?: string) => {
+        const a = field === "balance" ? state.assets.items.find((x) => x.id === aid) : undefined
+        return !!a && "currency" in a && !!a.currency && a.currency !== "IDR"
+      }
+      if (foreignBal(tx.accountId, tx.accountField)) dispatch(move(tx.accountId, "balance", -(tx.qty ?? 0) * direction))
+      else if (tx.accountField === "holding") {
         const units = isMutual(tx.accountId) ? tx.amount + fee : (tx.qty ?? 0)
         dispatch(adjustHolding({ id: tx.accountId, units: -units * direction, cost: 0 }))
       } else dispatch(move(tx.accountId, tx.accountField, -(tx.amount + fee) * direction))
 
       if (!tx.toAccountId) return
-      if (tx.toAccountField === "holding") {
+      if (foreignBal(tx.toAccountId, tx.toAccountField)) dispatch(move(tx.toAccountId, "balance", (tx.qty ?? 0) * direction))
+      else if (tx.toAccountField === "holding") {
         const cost = (tx.amount + fee) * direction
         const rate = usdIdrRate(state.prices)
         const units = isMutual(tx.toAccountId) ? tx.amount : (tx.qty ?? 0)

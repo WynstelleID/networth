@@ -61,8 +61,8 @@ function AccountSelect({
 }
 
 /** Rupiah balances and rupiah credit cards. Foreign-currency balances can't take IDR amounts. */
-function AccountOptions({ accounts, credit, exclude }: { accounts: LiquidAsset[]; credit: boolean; exclude?: string }) {
-  const balances = accounts.filter((a) => !isForeign("currency" in a ? a.currency : undefined))
+function AccountOptions({ accounts, credit, exclude, foreign }: { accounts: LiquidAsset[]; credit: boolean; exclude?: string; foreign?: boolean }) {
+  const balances = accounts.filter((a) => foreign || !isForeign("currency" in a ? a.currency : undefined))
   const cards = credit ? accounts.filter((a) => a.category === "digital" && !isForeign(a.currency)) : []
   return (
     <>
@@ -71,7 +71,9 @@ function AccountOptions({ accounts, credit, exclude }: { accounts: LiquidAsset[]
         .map((a) => (
           <SelectItem key={a.id} value={`${a.id}:balance`}>
             {assetTitle(a)}
-            <span className="text-muted-foreground">· {CATEGORY_MAP[a.category].label}</span>
+            <span className="text-muted-foreground">
+              · {"currency" in a && isForeign(a.currency) ? a.currency : CATEGORY_MAP[a.category].label}
+            </span>
           </SelectItem>
         ))}
       {cards.length > 0 && <SelectSeparator />}
@@ -138,7 +140,14 @@ export function TransactionForm({ tx, defaultType = "expense", onDone }: { tx?: 
   const sell = transfer && accountField === "holding"
   const buy = transfer && toAccountField === "holding"
   const holding = sell ? assets.find((a) => a.id === accountId) : buy ? assets.find((a) => a.id === toAccountId) : undefined
-  const unit = holding ? holdingUnit(holding) : null
+  const fxOf = (aid?: string, field?: string) => {
+    const a = field === "balance" ? assets.find((x) => x.id === aid) : undefined
+    return a && "currency" in a && isForeign(a.currency) ? a.currency : null
+  }
+  const fxFrom = transfer ? fxOf(accountId, accountField) : null
+  const fxTo = transfer ? fxOf(toAccountId, toAccountField) : null
+  const fx = fxFrom ?? fxTo
+  const unit = holding ? holdingUnit(holding) : fx
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -147,6 +156,8 @@ export function TransactionForm({ tx, defaultType = "expense", onDone }: { tx?: 
       if (!accountId) return void toast.error("Choose the account the money leaves.")
       if (!toAccountId) return void toast.error("Choose the account the money goes to.")
       if (account === toAccount) return void toast.error("From and To must be different accounts.")
+      if (fxFrom && fxTo) return void toast.error("One side must be a rupiah account.")
+      if (fx && !(toNum(qty) > 0)) return void toast.error(`Enter how many ${fx} you ${fxTo ? "received" : "sold"}.`)
       if (holding && unit && !(toNum(qty) > 0)) return void toast.error(`Enter how many ${unit} you ${sell ? "sold" : "bought"}.`)
       if (sell && holding) {
         // When editing, this transaction's own units were already taken out; count them back in.
@@ -174,14 +185,18 @@ export function TransactionForm({ tx, defaultType = "expense", onDone }: { tx?: 
               ? BUY_CATEGORY
               : ccPayment
                 ? CC_PAYMENT_CATEGORY
-                : TRANSFER_CATEGORY
+                : fxTo
+                  ? "Beli valas"
+                  : fxFrom
+                    ? "Jual valas"
+                    : TRANSFER_CATEGORY
           : category,
         date,
         notes: notes.trim() || undefined,
         accountId,
         accountField,
         affectsBalance: transfer ? true : !!accountId && affects,
-        ...(transfer ? { toAccountId, toAccountField, fee: fee || undefined, qty: holding && unit ? toNum(qty) : undefined } : {}),
+        ...(transfer ? { toAccountId, toAccountField, fee: fee || undefined, qty: (holding && unit) || fx ? toNum(qty) : undefined } : {}),
         createdAt: tx?.createdAt ?? 0,
       }),
     )
@@ -246,7 +261,7 @@ export function TransactionForm({ tx, defaultType = "expense", onDone }: { tx?: 
               onChange={setAccount}
               options={
                 <>
-                  <AccountOptions accounts={accounts} credit={false} exclude={toAccount} />
+                  <AccountOptions accounts={accounts} credit={false} exclude={toAccount} foreign={!buy && !fxTo} />
                   {!buy && <InvestmentOptions investments={investments} exclude={toAccount} />}
                 </>
               }
@@ -276,14 +291,14 @@ export function TransactionForm({ tx, defaultType = "expense", onDone }: { tx?: 
               onChange={setToAccount}
               options={
                 <>
-                  <AccountOptions accounts={accounts} credit exclude={account} />
+                  <AccountOptions accounts={accounts} credit exclude={account} foreign={!sell && !fxFrom} />
                   {!sell && <InvestmentOptions investments={investments} exclude={account} />}
                 </>
               }
               empty={!rupiahCount && !investments.length}
             />
           </div>
-          {(rupiahCount === 0 || (rupiahCount < 2 && !investments.length)) && (
+          {(rupiahCount === 0 || accounts.length + investments.length < 2) && (
             <p className="-mt-2 text-xs text-muted-foreground">
               Transfers need two accounts: rupiah balances (ATM Bank, Bank Digital, E-Commerce, Cash) or one balance and an investment.{" "}
               <Link href="/assets" className="font-medium text-foreground underline underline-offset-2" onClick={onDone}>
@@ -292,6 +307,16 @@ export function TransactionForm({ tx, defaultType = "expense", onDone }: { tx?: 
             </p>
           )}
 
+          {fx && !holding && (
+            <DecimalInput
+              label={fxTo ? `Received (${fx})` : `Sold (${fx})`}
+              value={qty}
+              onChange={setQty}
+              suffix={fx}
+              hint={amount && toNum(qty) > 0 ? `Rate: ${formatIDR(amount / toNum(qty))} per ${fx}` : `Amount above is in rupiah; enter the ${fx} side here.`}
+              required
+            />
+          )}
           {holding && unit && (
             <DecimalInput
               label={sell ? `Sold (${unit})` : `Bought (${unit})`}
@@ -306,7 +331,7 @@ export function TransactionForm({ tx, defaultType = "expense", onDone }: { tx?: 
           <div className="grid grid-cols-2 items-start gap-3">
             <AmountInput label="Fee (optional)" value={fee} onChange={setFee} />
             <Field label="Date">
-              <Input type="date" value={date} onChange={(e) => setDate(e.target.value || todayKey())} className="h-11 text-base md:text-sm" required />
+              <Input type="date" value={date} onChange={(e) => setDate(e.target.value || todayKey())} className="h-11 w-full min-w-0 appearance-none text-base md:text-sm [&::-webkit-date-and-time-value]:text-left" required />
             </Field>
           </div>
           <p className="-mt-2 flex gap-2 text-xs text-muted-foreground">
@@ -338,7 +363,7 @@ export function TransactionForm({ tx, defaultType = "expense", onDone }: { tx?: 
               </Select>
             </Field>
             <Field label="Date">
-              <Input type="date" value={date} onChange={(e) => setDate(e.target.value || todayKey())} className="h-11 text-base md:text-sm" required />
+              <Input type="date" value={date} onChange={(e) => setDate(e.target.value || todayKey())} className="h-11 w-full min-w-0 appearance-none text-base md:text-sm [&::-webkit-date-and-time-value]:text-left" required />
             </Field>
           </div>
 
