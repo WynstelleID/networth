@@ -2,6 +2,9 @@
 
 import { useRouter } from "next/navigation"
 import { useState } from "react"
+import { ClipboardPaste } from "lucide-react"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
 import { TransactionForm } from "@/components/transactions/transaction-form"
 import { PageHeader } from "@/components/page-header"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -22,10 +25,20 @@ const nameOf = (a: LiquidAsset) => `${assetTitle(a)} ${"institution" in a ? a.in
 export function CaptureView() {
   const router = useRouter()
   const accounts = useAppSelector(selectLiquidAccounts).filter((a) => !("currency" in a) || !a.currency || a.currency === "IDR")
-  const [text] = useState(readText)
+  const [text, setText] = useState(readText)
   const guess = text ? parseReceipt(text) : null
 
-  if (!guess) return <SetupGuide />
+  async function paste() {
+    try {
+      const t = (await navigator.clipboard.readText()).trim()
+      if (!t) return void toast.error("The clipboard is empty. Run the Shortcut first.")
+      setText(t)
+    } catch {
+      toast.error("Couldn't read the clipboard. Allow pasting when iPhone asks.")
+    }
+  }
+
+  if (!guess) return <SetupGuide onPaste={paste} />
 
   const byHint = accounts.find((a) => guess.hints.some((h) => nameOf(a).includes(h)))
   const cp = guess.counterparty?.toLowerCase() ?? ""
@@ -58,7 +71,7 @@ export function CaptureView() {
   )
 }
 
-function SetupGuide() {
+function SetupGuide({ onPaste }: { onPaste: () => void }) {
   const steps = [
     "Open the Shortcuts app, tap +, and name it “Record to Networth”.",
     "Tap the (i) button, turn on “Show in Share Sheet”, and set it to receive Images and Screenshots.",
@@ -70,6 +83,14 @@ function SetupGuide() {
   return (
     <div className="space-y-4">
       <PageHeader eyebrow="Dari screenshot" title="Record from a screenshot" />
+      <Card>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">Ran the “Copy for Networth” Shortcut? Paste its text here to fill the form.</p>
+          <Button className="h-11 w-full rounded-xl sm:w-auto" onClick={onPaste}>
+            <ClipboardPaste aria-hidden /> Paste receipt
+          </Button>
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle>Set up the iPhone Shortcut (once)</CardTitle>
@@ -83,6 +104,11 @@ function SetupGuide() {
           </p>
           <p className="text-muted-foreground">
             Shortcuts opens Safari. If you also use Networth from the Home Screen, turn on sync in both so the entry reaches the app.
+          </p>
+          <p className="font-medium">Using the Home Screen app instead</p>
+          <p className="text-muted-foreground">
+            Make a second Shortcut, “Copy for Networth”: Receive Images from Share Sheet → Extract Text from Shortcut Input → Copy to Clipboard
+            (Extracted Text). Run it on a screenshot, open Networth, go to Cash flow → From receipt, and tap Paste receipt.
           </p>
         </CardContent>
       </Card>

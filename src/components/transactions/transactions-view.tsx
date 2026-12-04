@@ -1,7 +1,8 @@
 "use client"
 
+import Link from "next/link"
 import { useMemo, useState } from "react"
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Plus, Scale } from "lucide-react"
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Plus, Scale, ScanText } from "lucide-react"
 import { Money } from "@/components/money"
 import { PageHeader } from "@/components/page-header"
 import { ResponsiveDialog } from "@/components/responsive-dialog"
@@ -65,6 +66,11 @@ export function TransactionsView() {
         title="Cash flow"
         actions={
           <>
+            <Button asChild variant="outline" className="h-11 rounded-xl px-3" aria-label="Record from receipt">
+              <Link href="/capture">
+                <ScanText aria-hidden /> <span className="hidden sm:inline">From receipt</span>
+              </Link>
+            </Button>
             <Button variant="outline" onClick={() => setDialog({ mode: "add", type: "income" })} className="hidden h-11 rounded-xl px-4 sm:inline-flex">
               <ArrowDownLeft aria-hidden /> Income
             </Button>
