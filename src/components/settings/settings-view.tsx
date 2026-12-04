@@ -1,5 +1,6 @@
 "use client"
 
+import { MadeBy } from "@/components/made-by"
 import { useRef, useState } from "react"
 import { Database, Download, LineChart, Palette, Plus, RefreshCw, Smartphone, Upload, X } from "lucide-react"
 import { useTheme } from "next-themes"
@@ -222,6 +223,7 @@ export function SettingsView() {
       </Card>
 
       <InstallHint />
+      <MadeBy className="pb-2 text-center" />
 
       <ResponsiveDialog
         open={!!pendingImport}
