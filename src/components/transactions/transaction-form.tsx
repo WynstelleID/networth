@@ -112,22 +112,34 @@ function InvestmentOptions({ investments, exclude }: { investments: Asset[]; exc
   )
 }
 
-export function TransactionForm({ tx, defaultType = "expense", onDone }: { tx?: Transaction; defaultType?: TransactionType; onDone: () => void }) {
+export function TransactionForm({
+  tx,
+  prefill,
+  defaultType = "expense",
+  onDone,
+}: {
+  tx?: Transaction
+  /** Initial values for a new transaction (e.g. read from a receipt). Ignored when editing. */
+  prefill?: Partial<Transaction>
+  defaultType?: TransactionType
+  onDone: () => void
+}) {
+  const init = tx ?? prefill
   const dispatch = useAppDispatch()
   const accounts = useAppSelector(selectLiquidAccounts)
   const assets = useAppSelector((s) => s.assets.items)
   const investments = assets.filter((a) => (INVESTMENT_CATEGORIES as readonly string[]).includes(a.category))
   const autoAdjust = useAppSelector((s) => s.settings.autoAdjustBalance)
 
-  const [type, setType] = useState<TransactionType>(tx?.type ?? defaultType)
-  const [amount, setAmount] = useState<number | undefined>(tx?.amount)
-  const [fee, setFee] = useState<number | undefined>(tx?.fee)
-  const [qty, setQty] = useState(tx?.qty ? String(tx.qty) : "")
-  const [category, setCategory] = useState(tx?.type === "transfer" ? "" : (tx?.category ?? ""))
-  const [date, setDate] = useState(tx?.date ?? todayKey())
-  const [notes, setNotes] = useState(tx?.notes ?? "")
-  const [account, setAccount] = useState(tx?.accountId ? `${tx.accountId}:${tx.accountField}` : NONE)
-  const [toAccount, setToAccount] = useState(tx?.toAccountId ? `${tx.toAccountId}:${tx.toAccountField ?? "balance"}` : NONE)
+  const [type, setType] = useState<TransactionType>(init?.type ?? defaultType)
+  const [amount, setAmount] = useState<number | undefined>(init?.amount)
+  const [fee, setFee] = useState<number | undefined>(init?.fee)
+  const [qty, setQty] = useState(init?.qty ? String(init.qty) : "")
+  const [category, setCategory] = useState(init?.type === "transfer" ? "" : (init?.category ?? ""))
+  const [date, setDate] = useState(init?.date ?? todayKey())
+  const [notes, setNotes] = useState(init?.notes ?? "")
+  const [account, setAccount] = useState(init?.accountId ? `${init.accountId}:${init.accountField ?? "balance"}` : NONE)
+  const [toAccount, setToAccount] = useState(init?.toAccountId ? `${init.toAccountId}:${init.toAccountField ?? "balance"}` : NONE)
   const [affects, setAffects] = useState(tx?.affectsBalance ?? autoAdjust)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
