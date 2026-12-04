@@ -347,7 +347,7 @@ export function TransactionForm({ tx, defaultType = "expense", onDone }: { tx?: 
         </>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-start gap-3">
             <Field label="Category">
               <Select value={category} onValueChange={setCategory}>
                 <SelectTrigger className="h-11 w-full">
