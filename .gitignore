@@ -42,3 +42,14 @@ next-env.d.ts
 
 # local sync store (dev fallback)
 /.data
+
+
+# motion-design renders
+video/*/out
+video/*/frames
+video/*/sub*
+video/*/probe
+video/*/ref
+video/*/assets/audio
+video/*/assets/sfx
+__pycache__/

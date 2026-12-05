@@ -1,0 +1,212 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+*{margin:0;box-sizing:border-box}
+html,body{background:#000}
+#stage{position:relative;width:1080px;height:1920px;overflow:hidden;background:#070a1c;font-family:"Plus Jakarta Sans",sans-serif;color:#f5f3ff}
+.glow{position:absolute;border-radius:50%;filter:blur(100px);z-index:1}
+#g1{width:1000px;height:1000px;background:#6d28d9;opacity:.55}
+#g2{width:900px;height:900px;background:#0891b2;opacity:.42}
+#flare{position:absolute;inset:0;z-index:2;background:radial-gradient(circle at 50% 58%,rgba(167,139,250,.55),transparent 55%);opacity:0}
+#streak{position:absolute;inset:-200px;z-index:2;background:linear-gradient(115deg,transparent 40%,rgba(167,139,250,.28) 48%,rgba(56,189,248,.2) 52%,transparent 60%);mix-blend-mode:screen}
+#cam{position:absolute;inset:0;z-index:5;perspective:2400px;transform-origin:50% 60%}
+.phone{position:absolute;left:50%;top:50%;width:640px;height:1384px;margin:-692px 0 0 -320px;border-radius:96px;padding:16px;transform-style:preserve-3d;
+background:linear-gradient(135deg,#a1a1aa,#3f3f46 28%,#18181b 60%,#71717a);box-shadow:0 90px 170px rgba(0,0,0,.6),0 0 0 2px rgba(255,255,255,.14) inset}
+.screen{position:relative;width:100%;height:100%;border-radius:82px;overflow:hidden;background:#0b1120}
+.screen img{position:absolute;left:0;top:0;width:100%}
+.island{position:absolute;top:22px;left:50%;width:180px;height:52px;margin-left:-90px;border-radius:30px;background:#000;z-index:4}
+#tap{position:absolute;width:110px;height:110px;margin:-55px;border-radius:50%;z-index:5;background:radial-gradient(circle,rgba(244,114,182,.95),rgba(244,114,182,.2) 55%,transparent 70%)}
+#check{position:absolute;width:150px;height:150px;margin:-75px;border-radius:50%;z-index:5;background:#22c55e;display:flex;align-items:center;justify-content:center;box-shadow:0 20px 50px rgba(34,197,94,.5)}
+#card{position:absolute;z-index:8;border-radius:40px;overflow:hidden;box-shadow:0 50px 110px rgba(0,0,0,.6),0 0 0 2px rgba(167,139,250,.55)}
+#cap{position:absolute;top:180px;left:60px;right:60px;z-index:9;text-align:center}
+#cap .h{font-size:82px;line-height:1.08;font-weight:800;letter-spacing:-.025em}
+#cap .s{font-size:40px;font-weight:500;color:#c4b5fd;margin-top:22px}
+.m{display:inline-block;overflow:hidden;vertical-align:bottom;padding:0 .04em .08em}
+.w{display:inline-block}
+.hl{background:linear-gradient(90deg,#a78bfa,#38bdf8,#a78bfa);background-size:200% 100%;-webkit-background-clip:text;color:transparent}
+#hookq{position:absolute;top:560px;left:70px;right:70px;z-index:9;text-align:center;font-size:88px;line-height:1.1;font-weight:800;letter-spacing:-.025em}
+#tiles{position:absolute;top:1040px;left:0;right:0;z-index:9;display:flex;justify-content:center;gap:48px}
+.tile{width:240px;height:240px;border-radius:60px;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.18);box-shadow:inset 0 2px 0 rgba(255,255,255,.22),0 30px 60px rgba(0,0,0,.4);
+display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-size:30px;font-weight:700}
+.tile svg{width:100px;height:100px}
+#tag{position:absolute;left:60px;bottom:70px;z-index:9;font-size:28px;font-weight:700;color:#c4b5fd;padding:12px 22px;border-radius:999px;border:2px solid rgba(196,181,253,.4);background:rgba(7,10,28,.55)}
+#end{position:absolute;left:0;right:0;top:330px;z-index:9;display:flex;flex-direction:column;align-items:center;text-align:center}
+#icon{width:220px;height:220px;border-radius:54px;box-shadow:0 30px 100px rgba(124,58,237,.65)}
+#wm{font-size:140px;font-weight:800;letter-spacing:-.035em;margin-top:46px}
+#tagline{font-size:56px;font-weight:700;margin-top:16px}
+</style></head><body>
+<div id="stage">
+ <div id="g1" class="glow"></div><div id="g2" class="glow"></div><div id="streak"></div><div id="flare"></div>
+ <div id="hookq"></div>
+ <div id="tiles">
+  <div class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>Spreadsheet</div>
+  <div class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="1.6"><path d="M6 2h9l3 3v17H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>Catatan</div>
+  <div class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Lupa</div>
+ </div>
+ <div id="cam"><div class="phone" id="phone"><div class="screen" id="screen"><div class="island"></div>
+  <img id="imgA" src="assets/screens/app1.png"><img id="imgB" src="assets/screens/app1.png">
+  <div id="tap"></div><div id="check"><svg viewBox="0 0 24 24" width="84" height="84" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+ </div></div></div>
+ <div id="card"></div>
+ <div id="cap"></div>
+ <div id="tag">Contoh data</div>
+ <div id="end"><img id="icon" src="assets/icon.png"><div id="wm"></div><div id="tagline"></div></div>
+</div>
+<script>
+// ---------- maths ----------
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x))
+const lerp = (a, b, k) => a + (b - a) * k
+const io = (x) => { x = clamp(x); return x === 0 ? 0 : x === 1 ? 1 : x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2 }
+const out = (x) => { x = clamp(x); return x === 1 ? 1 : 1 - Math.pow(1 - x, 3) }
+/** Closed-form spring step response (mass 1): stiffness k, damping d. 0 before tau=0, settles to 1. */
+function step(tau, k, d) {
+  if (tau <= 0) return 0
+  const w = Math.sqrt(k), z = d / (2 * w)
+  if (z < 1) { const wd = w * Math.sqrt(1 - z * z); return 1 - Math.exp(-z * w * tau) * (Math.cos(wd * tau) + (z * w / wd) * Math.sin(wd * tau)) }
+  if (z === 1) return 1 - (1 + w * tau) * Math.exp(-w * tau)
+  const r1 = -w * (z - Math.sqrt(z * z - 1)), r2 = -w * (z + Math.sqrt(z * z - 1))
+  return 1 - (r2 * Math.exp(r1 * tau) - r1 * Math.exp(r2 * tau)) / (r2 - r1)
+}
+const SNAP = [320, 30], DEF = [170, 26], HEAVY = [120, 24], PLAY = [180, 12]
+/** A value with many targets = sum of one spring per change. keys: [[t, value], ...] */
+const sprung = (t, keys, sp = DEF) => keys.reduce((v, [kt, kv], i) => i === 0 ? kv : v + (kv - keys[i - 1][1]) * step(t - kt, ...sp), 0)
+// Seeded PRNG (determinism rule): only used for static layout, never per frame.
+const $ = (id) => document.getElementById(id)
+
+// ---------- timeline ----------
+const BEAT = .5, DROP = 4.0, T = 22
+const S = [ // [bar start, screen, headline words (accent marked *), sub, pose, card crop {sx,sy,sw,sh,w}]
+  [4, "app1", ["Semua", "*kekayaanmu,", "satu", "layar"], "net worth, aset & utang kartu kredit", { rx: 24, ry: -18, rz: 8, s: .84, x: 0, y: 300 }, { sx: 12, sy: 118, sw: 366, sh: 150 }],
+  [6, "app2", ["Emas,", "saham,", "*crypto,", "bank"], "sampai e-wallet & valas", { rx: 20, ry: 17, rz: -7, s: .82, x: 0, y: 300 }, { sx: 12, sy: 270, sw: 366, sh: 160 }],
+  [8, "app3", ["Harga", "*live", "&", "grafik"], "untung-rugi tiap investasi", { rx: 25, ry: -15, rz: 6, s: .85, x: 0, y: 300 }, { sx: 12, sy: 230, sw: 366, sh: 330 }],
+  [10, "app4", ["Catat", "dalam", "*detik"], "saldo akun langsung ter-update", { rx: 18, ry: 14, rz: -5, s: .86, x: 0, y: 290 }, null],
+  [12, "app5", ["Transfer", "&", "*beli", "*valas"], "BCA, ShopeePay, Jago, sampai SGD", { rx: 23, ry: -16, rz: 7, s: .82, x: 0, y: 300 }, { sx: 8, sy: 372, sw: 374, sh: 326, w: 800 }],
+  [14, "app6", ["*Screenshot", "struk"], "form terisi otomatis", { rx: 19, ry: 15, rz: -6, s: .82, x: 0, y: 300 }, { sx: 12, sy: 290, sw: 366, sh: 424, w: 720 }],
+  [16, "app7", ["Sinkron", "*HP", "*&", "*laptop"], "terenkripsi, tanpa login", { rx: 22, ry: -14, rz: 6, s: .82, x: 0, y: 300 }, { sx: 18, sy: 440, sw: 354, sh: 258, w: 640 }],
+]
+const OFF = { rx: 8, ry: 78, rz: -4, s: .6, x: 760, y: 360 }
+const END = { rx: 16, ry: -22, rz: 9, s: .52, x: 220, y: 560 }
+const ENDT = 18
+const poses = [[0, OFF], [3.3, S[0][4]], ...S.slice(1).map((s) => [s[0] - .25, s[4]]), [ENDT - .2, END]]
+const pose = (t, k) => sprung(t, poses.map(([pt, p]) => [pt, p[k]]), DEF)
+
+const words = (list) => list.map((w) => `<span class="m"><span class="w${w[0] === "*" ? " hl" : ""}">${w.replace("*", "")}</span></span>`).join(" ")
+function riseWords(root, t0, t1, stagger = .055) {
+  // masked rise in, rise+fade out; small rotation as each word comes up
+  ;[...root.querySelectorAll(".w")].forEach((el, i) => {
+    const a = step(t0 === null ? 0 : window.__t - t0 - i * stagger, ...SNAP)
+    const o = t1 === null ? 0 : io((window.__t - t1) / .28)
+    el.style.transform = `translateY(${(1 - a) * 105 - o * 60}%) rotate(${(1 - a) * 6}deg)`
+    el.style.opacity = 1 - o
+  })
+}
+let built = { cap: -1, end: false }
+const HOOK = ["Masih", "catat", "keuangan", "pakai", "*cara", "*lama?"]
+$("hookq").innerHTML = words(HOOK)
+$("wm").innerHTML = words(["Networth"])
+$("tagline").innerHTML = words(["Catat.", "*Pantau.", "Tumbuh."])
+
+window.seek = async (t) => {
+  window.__t = t
+  // background drift, streak sweep, drop flare
+  // Opening: the glows bloom in over the first 0.6 s (identical to before from 0.6 s on).
+  const bloom = out(t / .6)
+  $("g1").style.opacity = .55 * bloom; $("g2").style.opacity = .42 * bloom
+  $("g1").style.transform = `translate(${-260 + 180 * Math.sin(t * .33)}px,${-240 + 140 * Math.cos(t * .29)}px) scale(${1.35 - .35 * bloom})`
+  $("g2").style.transform = `translate(${460 + 160 * Math.cos(t * .37)}px,${1240 + 170 * Math.sin(t * .31)}px) scale(${1.35 - .35 * bloom})`
+  // Band wraps only while it is off-screen (x < -500 or > 1600), so the loop never shows.
+  $("streak").style.transform = `translateX(${-1100 + ((t * 230 + 1000) % 2200)}px)`
+  $("flare").style.opacity = t >= DROP ? Math.exp(-(t - DROP) * 3.2) : 0
+  document.querySelectorAll(".hl").forEach((el) => (el.style.backgroundPosition = `${(t * 40) % 200}% 0`))
+
+  // hook: tiles pop on beats, question rises word by word, all leave as the phone arrives
+  const hookOut = io((t - 3.1) / .45)
+  ;[...$("tiles").children].forEach((el, i) => {
+    const k = step(t - (.5 + i * BEAT), ...PLAY)
+    el.style.transform = `translateY(${(1 - k) * 120 + hookOut * 160}px) scale(${Math.max(0, k) * (1 - .35 * hookOut)})`
+    el.style.opacity = clamp(k * 2) * (1 - hookOut)
+  })
+  $("hookq").style.display = t < 3.7 ? "block" : "none"
+  ;[...$("hookq").querySelectorAll(".w")].forEach((el, i) => {
+    const a = step(t - (1.0 + i * .18), ...SNAP)
+    el.style.transform = `translateY(${(1 - a) * 105}%) rotate(${(1 - a) * 6}deg)`
+    el.style.opacity = a > 0 ? 1 : 0 // hide the sliver a rotated word shows below its mask before it rises
+  })
+  $("hookq").style.opacity = 1 - hookOut
+  $("hookq").style.transform = `translateY(${-hookOut * 120}px)`
+
+  // camera: beat punch after the drop, plus a dive on the drop
+  const beatsSince = t >= DROP ? (t - DROP) / BEAT : -1
+  const punch = beatsSince >= 0 ? .012 * Math.exp(-(beatsSince % 1) * BEAT * 9) : 0
+  const dive = t >= DROP ? .08 * Math.exp(-(t - DROP) * 2.4) : 0
+  const camZ = Math.exp(Math.log(1 + punch + dive))
+  $("cam").style.transform = `scale(${camZ})`
+
+  // phone pose (sum of springs per change) + slow drift so nothing is ever still
+  const drift = Math.sin(t * .9) * 2.2
+  const P = (k) => pose(t, k)
+  $("phone").style.opacity = t < 3.2 ? 0 : 1
+  $("phone").style.transform = `translate(${P("x")}px,${P("y") + Math.sin(t * 1.3) * 10}px) scale(${P("s")}) rotateX(${P("rx")}deg) rotateY(${P("ry") + drift}deg) rotateZ(${P("rz")}deg)`
+
+  // screens: crossfade at each bar
+  let si = S.findLastIndex((s) => t >= s[0] - .12)
+  const cur = si < 0 ? S[0] : S[si], prev = si > 0 ? S[si - 1] : cur
+  const fadeK = si <= 0 ? 1 : io((t - (cur[0] - .12)) / .24)
+  const A = $("imgA"), B = $("imgB")
+  const srcA = `assets/screens/${prev[1]}.png`, srcB = `assets/screens/${cur[1]}.png`
+  if (!A.src.endsWith(srcA)) A.src = srcA
+  if (!B.src.endsWith(srcB)) B.src = srcB
+  B.style.opacity = fadeK; B.style.transform = `translateY(${(1 - fadeK) * 40}px)`
+  if (t >= ENDT) { A.src.endsWith("app1.png") || (A.src = "assets/screens/app1.png"); B.src.endsWith("app1.png") || (B.src = "assets/screens/app1.png") }
+
+  // caption per scene
+  const cap = $("cap")
+  if (t >= S[0][0] && t < ENDT) {
+    if (built.cap !== si) { cap.innerHTML = `<div class="h">${words(cur[2])}</div><div class="s">${cur[3]}</div>`; built.cap = si }
+    const next = S[si + 1]?.[0] ?? ENDT
+    riseWords(cap, cur[0] + .08, next - .3)
+    const sub = cap.querySelector(".s"), sk = step(t - cur[0] - .35, ...DEF), so = io((t - (next - .3)) / .28)
+    sub.style.opacity = clamp(sk) * (1 - so); sub.style.transform = `translateY(${(1 - sk) * 30 - so * 20}px)`
+    cap.style.display = "block"
+  } else cap.style.display = "none"
+
+  // floating card lifts out of the screen, sinks back before the cut
+  const card = $("card"), cd = cur[5]
+  if (cd && t >= S[0][0] && t < ENDT) {
+    const next = S[si + 1]?.[0] ?? ENDT
+    const lift = step(t - (cur[0] + .45), ...PLAY) - step(t - (next - .45), ...SNAP)
+    const sc = (cd.w ?? 960) / cd.sw, w = cd.sw * sc, h = cd.sh * sc
+    card.style.display = "block"; card.style.opacity = clamp(lift * 1.5)
+    card.style.width = `${w}px`; card.style.height = `${h}px`; card.style.left = `${540 - w / 2}px`
+    card.style.top = `${1190 - h / 2 + (1 - lift) * 140 + Math.sin(t * 2.1) * 9}px`
+    card.style.background = `url(assets/screens/${cur[1]}.png) ${-cd.sx * sc}px ${-cd.sy * sc}px / ${390 * sc}px auto`
+    card.style.transform = `perspective(1600px) rotateX(${(1 - lift) * 28}deg) rotateY(${Math.sin(t * .8) * 3}deg) scale(${.72 + .28 * lift})`
+  } else card.style.display = "none"
+
+  // tap + check (expense scene), positioned in screen pixels so they ride the 3D phone
+  const tapK = (t - 10.5) / .55, k608 = 608 / 390
+  $("tap").style.left = `${195 * k608}px`; $("tap").style.top = `${790 * k608}px`
+  $("tap").style.opacity = tapK > 0 && tapK < 1 ? Math.sin(tapK * Math.PI) : 0
+  $("tap").style.transform = `scale(${.5 + clamp(tapK) * 1.3})`
+  const ck = step(t - 11, ...PLAY) - step(t - 11.75, ...SNAP)
+  $("check").style.left = `${195 * k608}px`; $("check").style.top = `${330 * k608}px`
+  $("check").style.opacity = t >= 11 && t < 12 ? clamp(ck * 2) : 0; $("check").style.transform = `scale(${Math.max(0, ck)})`
+
+  $("tag").style.opacity = 0 // demo-data label removed at the owner's request
+
+  // end: icon spring, wordmark rise, tagline words on beats
+  const endOn = t >= ENDT - .1
+  $("end").style.display = endOn ? "flex" : "none"
+  if (endOn) {
+    const ik = step(t - ENDT, ...PLAY)
+    $("icon").style.transform = `scale(${Math.max(0, ik)}) rotate(${(1 - clamp(ik)) * -12}deg)`
+    ;[...$("wm").querySelectorAll(".w")].forEach((el) => { const a = step(t - 18.5, ...SNAP); el.style.transform = `translateY(${(1 - a) * 105}%)`; el.style.opacity = a > 0 ? 1 : 0 })
+    ;[...$("tagline").querySelectorAll(".w")].forEach((el, i) => { const a = step(t - (19 + i * BEAT), ...SNAP); el.style.transform = `translateY(${(1 - a) * 105}%) rotate(${(1 - a) * 6}deg)`; el.style.opacity = a > 0 ? 1 : 0 })
+    $("end").style.transform = `translateY(${Math.sin(t * 1.1) * 6}px)`
+  }
+  // wait for any swapped image to decode
+  await Promise.all([A, B].map((im) => (im.complete ? null : new Promise((r) => (im.onload = im.onerror = r)))))
+}
+window.T = T
+Promise.all([document.fonts.ready, ...[...document.images].map((im) => im.decode().catch(() => {}))]).then(async () => { await window.seek(0); window.ready = true })
+</script></body></html>
