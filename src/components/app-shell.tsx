@@ -13,6 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { PriceBoard } from "@/components/price-board";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import { PrivacyToggle } from "@/components/privacy-toggle";
 import { SyncStatus } from "@/components/sync/sync-status";
 import { ResponsiveDialog } from "@/components/responsive-dialog";
@@ -168,6 +169,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
+        {hydrated && <PullToRefresh />}
         <main
           id="main"
           className="mx-auto w-full max-w-6xl flex-1 px-4 pt-3 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 md:pb-12"
