@@ -17,6 +17,7 @@ export function TopHoldings() {
   const { assets: total } = useAppSelector(selectTotals)
   const top = items
     .map((a) => ({ a, v: valueAsset(a, prices, settings).value }))
+    .filter((x) => x.v > 0)
     .sort((x, y) => y.v - x.v)
     .slice(0, 5)
 

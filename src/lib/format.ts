@@ -50,6 +50,13 @@ export function addDays(key: string, n: number) {
   return todayKey(d)
 }
 
+/** Same day next month after `key`, clamped to the month's last day (31 Jan → 28/29 Feb → 31 Mar). */
+export function nextMonthly(key: string, day: number) {
+  const d = parseDateKey(key)
+  const last = new Date(d.getFullYear(), d.getMonth() + 2, 0).getDate()
+  return todayKey(new Date(d.getFullYear(), d.getMonth() + 1, Math.min(day, last)))
+}
+
 export function formatDate(key: string, opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" }) {
   return parseDateKey(key).toLocaleDateString("id-ID", opts)
 }

@@ -3,9 +3,12 @@
 import Link from "next/link"
 import { ArrowRight, CreditCard, Layers, Wallet } from "lucide-react"
 import { Area, AreaChart } from "recharts"
+import { BudgetCard } from "@/components/budgets/budget-card"
 import { Allocation } from "@/components/dashboard/allocation"
 import { CashFlowCard } from "@/components/dashboard/cash-flow-card"
 import { NetWorthChart } from "@/components/dashboard/net-worth-chart"
+import { UpcomingCard } from "@/components/recurring/upcoming-card"
+import { ZakatSummary } from "@/components/zakat/zakat-view"
 import { TopHoldings } from "@/components/dashboard/top-holdings"
 import { Delta, Money } from "@/components/money"
 import { Button } from "@/components/ui/button"
@@ -24,6 +27,7 @@ export function Dashboard() {
   const creditLimit = useAppSelector((s) =>
     s.assets.items.reduce((sum, a) => sum + (a.category === "digital" ? (a.creditLimit ?? 0) : 0), 0),
   )
+  const hasLoans = useAppSelector((s) => s.assets.items.some((a) => a.category === "loan"))
 
   const today = todayKey()
   const prev = [...snapshots].reverse().find((s) => s.date < today)
@@ -83,11 +87,11 @@ export function Dashboard() {
             <HeroStat icon={Layers} label="Assets" value={totals.assets} note={`${assetCount} holdings`} />
             <HeroStat
               icon={CreditCard}
-              label="CC debt"
+              label={hasLoans ? "Debt" : "CC debt"}
               value={totals.liabilities ? -totals.liabilities : 0}
               tone={totals.liabilities ? "text-negative" : undefined}
-              note={creditLimit ? "of limit" : "Liabilities"}
-              noteValue={creditLimit || undefined}
+              note={hasLoans ? "Cards + loans" : creditLimit ? "of limit" : "Liabilities"}
+              noteValue={!hasLoans && creditLimit ? creditLimit : undefined}
             />
             <HeroStat
               icon={Wallet}
@@ -130,6 +134,17 @@ export function Dashboard() {
       <div className="animate-rise" style={{ "--i": 4 } as React.CSSProperties}>
         <TopHoldings />
       </div>
+      <div className="animate-rise lg:col-span-2" style={{ "--i": 5 } as React.CSSProperties}>
+        <BudgetCard month={monthKey()} />
+      </div>
+      <div className="animate-rise" style={{ "--i": 6 } as React.CSSProperties}>
+        <UpcomingCard />
+      </div>
+      {assetCount > 0 && (
+        <div className="animate-rise lg:col-span-3" style={{ "--i": 7 } as React.CSSProperties}>
+          <ZakatSummary />
+        </div>
+      )}
     </div>
   )
 }

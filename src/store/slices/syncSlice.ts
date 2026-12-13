@@ -2,6 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 import type { Tombstones } from "@/lib/sync/types"
 import { applyMerged, hydrate, resetAll } from "../actions"
 import { removeAsset } from "./assetsSlice"
+import { removeRecurring } from "./recurringSlice"
 import { deleteTransaction } from "./transactionsSlice"
 
 export interface SyncState {
@@ -19,7 +20,7 @@ export const initialSyncState: SyncState = {
   lastSyncedAt: null,
   status: "idle",
   error: null,
-  tombstones: { assets: {}, transactions: {} },
+  tombstones: { assets: {}, transactions: {}, recurring: {} },
 }
 
 const syncSlice = createSlice({
@@ -61,6 +62,7 @@ const syncSlice = createSlice({
             tombstones: {
               assets: payload.sync.tombstones?.assets ?? {},
               transactions: payload.sync.tombstones?.transactions ?? {},
+              recurring: payload.sync.tombstones?.recurring ?? {},
             },
             status: "idle",
             error: null,
@@ -76,6 +78,9 @@ const syncSlice = createSlice({
     })
     b.addCase(deleteTransaction, (state, { payload }) => {
       state.tombstones.transactions[payload] = Date.now()
+    })
+    b.addCase(removeRecurring, (state, { payload }) => {
+      ;(state.tombstones.recurring ??= {})[payload] = Date.now()
     })
   },
 })

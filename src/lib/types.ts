@@ -11,9 +11,11 @@ export type AssetCategory =
   | "crypto"
   | "cash"
   | "petty"
+  | "loan"
 
 export type GoldBrand = "antam" | "ubs" | "galeri24" | "other"
 export type MutualFundType = "money_market" | "fixed_income" | "equity" | "mixed"
+export type LoanKind = "mortgage" | "vehicle" | "paylater" | "personal" | "other"
 
 interface BaseAsset {
   id: string
@@ -100,6 +102,18 @@ export interface PettyCashAsset extends BaseAsset {
   balance: number
 }
 
+/** Debt counted as a liability. Payments are transfers to `credit`; spending on paylater is an expense from `credit`. */
+export interface LoanAsset extends BaseAsset {
+  category: "loan"
+  kind: LoanKind
+  lender: string
+  /** Principal still owed, IDR. */
+  outstanding: number
+  /** Original amount borrowed, for payoff progress. */
+  principal?: number
+  monthlyPayment?: number
+}
+
 export type Asset =
   | GoldAsset
   | IdxStockAsset
@@ -111,6 +125,7 @@ export type Asset =
   | CryptoAsset
   | CashAsset
   | PettyCashAsset
+  | LoanAsset
 
 export type LiquidAsset = BankAsset | DigitalBankAsset | EcommerceAsset | CashAsset | PettyCashAsset
 
@@ -128,7 +143,7 @@ export interface Transaction {
   accountId?: string
   accountField: AccountField
   affectsBalance: boolean
-  /** Transfers only: destination. `credit` on a digital bank means paying off its credit card. */
+  /** Transfers only: destination. `credit` on a digital bank or loan means paying it off. */
   toAccountId?: string
   toAccountField?: AccountField
   /** Transfers only: fee taken from the source account; counted as an expense. */
@@ -137,6 +152,18 @@ export interface Transaction {
   qty?: number
   createdAt: number
   updatedAt?: number
+}
+
+/** Monthly template. Never posts on its own: due items wait in Upcoming, so two synced devices can't both create one. */
+export interface Recurring {
+  id: string
+  /** Fields copied into each occurrence. */
+  tx: Omit<Transaction, "id" | "date" | "createdAt" | "updatedAt">
+  /** Day of the month it falls on; short months use their last day. */
+  day: number
+  nextDate: string
+  createdAt: number
+  updatedAt: number
 }
 
 export interface GoldQuote {

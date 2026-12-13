@@ -12,12 +12,14 @@ export function selectSyncData(s: RootState): SyncData {
     v: 1,
     assets: s.assets.items,
     transactions: s.transactions.items,
+    recurring: s.recurring.items,
     tombstones: s.sync.tombstones,
     snapshots: s.history.snapshots,
     prices,
     settings: {
       goldValuation: s.settings.goldValuation,
       autoAdjustBalance: s.settings.autoAdjustBalance,
+      budgets: s.settings.budgets,
       updatedAt: s.settings.updatedAt,
     },
   }

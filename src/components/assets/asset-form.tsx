@@ -9,9 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
 import { assetFromDraft, type AssetDraft, draftFromAsset, emptyDraft, validateDraft } from "@/lib/assets"
-import { CATEGORIES, FUND_TYPES, GOLD_BRANDS, POPULAR_COINS } from "@/lib/categories"
+import { CATEGORIES, FUND_TYPES, GOLD_BRANDS, LOAN_KINDS, POPULAR_COINS } from "@/lib/categories"
 import { formatIDR, uid } from "@/lib/format"
-import type { Asset, AssetCategory, GoldBrand, MutualFundType } from "@/lib/types"
+import type { Asset, AssetCategory, GoldBrand, LoanKind, MutualFundType } from "@/lib/types"
 import { fxRate, valueAsset } from "@/lib/valuation"
 import { type Currency, FX_CURRENCIES, isForeign } from "@/lib/currency"
 import { useAppDispatch, useAppSelector } from "@/store/hooks"
@@ -21,6 +21,7 @@ import { addTrackedCoin, fetchPrices } from "@/store/slices/pricesSlice"
 const BANKS = ["BCA", "Mandiri", "BRI", "BNI", "CIMB Niaga", "Permata", "BSI", "Danamon", "OCBC", "BTN"]
 const DIGITAL_BANKS = ["Bank Jago", "SeaBank", "blu by BCA", "Jenius", "Superbank", "Neobank", "Allo Bank", "Krom", "Line Bank"]
 const ECOMMERCE = ["Shopee", "Tokopedia", "TikTok Shop", "Lazada", "Blibli", "Bukalapak"]
+const LENDERS = ["BCA", "Mandiri", "BRI", "BNI", "BTN", "Kredivo", "Akulaku", "SPayLater", "GoPayLater", "Adira", "FIF", "BFI"]
 const EXCHANGES = ["Indodax", "Pintu", "Tokocrypto", "Reku", "Binance", "Bybit", "OKX", "Ledger", "MetaMask"]
 
 function Datalist({ id, items }: { id: string; items: string[] }) {
@@ -295,16 +296,50 @@ export function AssetForm({
         </>
       )}
 
+      {d.category === "loan" && (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <TextInput label="Lender" value={d.institution} onChange={(v) => set("institution", v)} list="lender-list" placeholder="BTN" required />
+            <Datalist id="lender-list" items={LENDERS} />
+            <Field label="Type">
+              <Select value={d.kind} onValueChange={(v) => set("kind", v as LoanKind)}>
+                <SelectTrigger className="h-11 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  {LOAN_KINDS.map((k) => (
+                    <SelectItem key={k.id} value={k.id}>
+                      {k.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
+          <TextInput label="Label (optional)" value={d.name} onChange={(v) => set("name", v)} placeholder="Rumah Bekasi" />
+          <AmountInput
+            label="Still owed"
+            value={d.outstanding}
+            onChange={(v) => set("outstanding", v)}
+            hint="Remaining principal. Record payments as a transfer to this loan; put the interest in the fee."
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <AmountInput label="Borrowed (optional)" value={d.principal} onChange={(v) => set("principal", v)} />
+            <AmountInput label="Monthly payment (optional)" value={d.monthlyPayment} onChange={(v) => set("monthlyPayment", v)} />
+          </div>
+        </>
+      )}
+
       <Field label="Notes (optional)">
         <Textarea value={d.notes} onChange={(e) => set("notes", e.target.value)} rows={2} className="text-base md:text-sm" />
       </Field>
 
       <Separator />
       <div className="flex items-baseline justify-between">
-        <span className="text-xs text-muted-foreground">Value now</span>
+        <span className="text-xs text-muted-foreground">{d.category === "loan" ? "Debt" : "Value now"}</span>
         <div className="text-right">
-          <Money value={preview.value} className="font-display text-2xl" />
-          {preview.liability > 0 && (
+          <Money value={d.category === "loan" ? -preview.liability : preview.value} className="font-display text-2xl" />
+          {d.category !== "loan" && preview.liability > 0 && (
             <p className="text-xs text-negative">
               Credit card <Money value={-preview.liability} />
             </p>

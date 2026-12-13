@@ -109,7 +109,7 @@ export function HoldingView() {
       <Card>
         <CardContent className="space-y-4">
           <div>
-            <p className="text-xs text-muted-foreground">Value now</p>
+            <p className="text-xs text-muted-foreground">{asset.category === "loan" ? "Still owed" : "Value now"}</p>
             <Money value={v.value - v.liability} className="font-display block text-3xl md:text-4xl" />
             {gain !== undefined && (
               <p className={`mt-1 text-sm font-medium ${gain < 0 ? "text-negative" : "text-positive"}`}>
@@ -143,10 +143,19 @@ export function HoldingView() {
       </Card>
 
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
-        <Fact label="Share of assets" value={total ? formatPercent(v.value / total) : "-"} />
+        {asset.category === "loan" ? (
+          <>
+            {asset.principal ? <Fact label="Paid off" value={formatPercent(Math.max(0, 1 - asset.outstanding / asset.principal))} /> : null}
+            {asset.monthlyPayment ? <Fact label="Monthly payment" value={<Money value={asset.monthlyPayment} compact />} /> : null}
+          </>
+        ) : (
+          <Fact label="Share of assets" value={total ? formatPercent(v.value / total) : "-"} />
+        )}
         <Fact label="Category" value={meta.label} />
         {v.cost ? <Fact label="Cost" value={<Money value={v.cost} compact />} /> : null}
-        {v.liability ? <Fact label="Credit card used" value={<Money value={-v.liability} compact className="text-negative" />} /> : null}
+        {asset.category === "digital" && v.liability ? (
+          <Fact label="Credit card used" value={<Money value={-v.liability} compact className="text-negative" />} />
+        ) : null}
       </dl>
 
       <Card>

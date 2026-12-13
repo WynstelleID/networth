@@ -3,6 +3,8 @@
 import Link from "next/link"
 import { useMemo, useState } from "react"
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Plus, Scale, ScanText } from "lucide-react"
+import { BudgetCard } from "@/components/budgets/budget-card"
+import { UpcomingCard } from "@/components/recurring/upcoming-card"
 import { Money } from "@/components/money"
 import { PageHeader } from "@/components/page-header"
 import { ResponsiveDialog } from "@/components/responsive-dialog"
@@ -49,7 +51,7 @@ export function TransactionsView() {
     const name = (id?: string, field?: string) => {
       const n = accountName(id)
       if (!n) return n
-      if (field === "credit") return `${n} CC`
+      if (field === "credit") return assets.find((x) => x.id === id)?.category === "loan" ? n : `${n} CC`
       const a = field === "holding" ? assets.find((x) => x.id === id) : undefined
       const unit = a ? holdingUnit(a as Asset) : null
       return unit && t.qty ? `${n} ${formatNumber(t.qty)} ${unit}` : n
@@ -105,6 +107,11 @@ export function TransactionsView() {
         <SummaryCard label="Income" icon={ArrowDownLeft} value={summary.income} tone="positive" />
         <SummaryCard label="Expenses" icon={ArrowUpRight} value={summary.expense} tone="negative" />
         <SummaryCard label="Net" icon={Scale} value={summary.net} tone={summary.net >= 0 ? "positive" : "negative"} signed />
+      </div>
+
+      <div className="animate-rise grid gap-4 lg:grid-cols-3" style={{ "--i": 2 } as React.CSSProperties}>
+        <BudgetCard month={month} className={isCurrent ? "lg:col-span-2" : "lg:col-span-3"} />
+        {isCurrent && <UpcomingCard />}
       </div>
 
       <Tabs value={filter} onValueChange={(v) => setFilter(v as typeof filter)} className="animate-rise" style={{ "--i": 2 } as React.CSSProperties}>

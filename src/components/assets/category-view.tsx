@@ -13,7 +13,7 @@ import { assetSubtitle, assetTitle } from "@/lib/assets"
 import { CATEGORY_MAP } from "@/lib/categories"
 import { formatPercent } from "@/lib/format"
 import type { AssetCategory } from "@/lib/types"
-import { valueAsset } from "@/lib/valuation"
+import { shownValue, valueAsset } from "@/lib/valuation"
 import { selectTotals, useAppSelector } from "@/store/hooks"
 
 export function CategoryView({ category }: { category: AssetCategory }) {
@@ -27,8 +27,8 @@ export function CategoryView({ category }: { category: AssetCategory }) {
 
   const list = items
     .filter((a) => a.category === category)
-    .map((a) => ({ a, v: valueAsset(a, prices, settings).value }))
-    .sort((x, y) => y.v - x.v)
+    .map((a) => ({ a, v: shownValue(a, valueAsset(a, prices, settings)) }))
+    .sort((x, y) => Math.abs(y.v) - Math.abs(x.v))
   const sum = list.reduce((s, x) => s + x.v, 0)
   const ids = list.map((x) => x.a.id)
   const points = snapshots
@@ -55,7 +55,9 @@ export function CategoryView({ category }: { category: AssetCategory }) {
       <Card>
         <CardContent className="space-y-4">
           <div>
-            <p className="text-xs text-muted-foreground">Total · {total ? formatPercent(sum / total) : "0%"} of your assets</p>
+            <p className="text-xs text-muted-foreground">
+              {category === "loan" ? "Still owed" : "Total"} · {total ? formatPercent(Math.abs(sum) / total) : "0%"} of your assets
+            </p>
             <Money value={sum} className="font-display block text-3xl md:text-4xl" />
           </div>
           <ValueChart points={points} empty="The chart fills in as the app records this category's value each day." />

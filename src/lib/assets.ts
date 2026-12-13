@@ -1,7 +1,7 @@
-import { CATEGORY_MAP, FUND_TYPES, GOLD_BRANDS } from "./categories"
+import { CATEGORY_MAP, FUND_TYPES, GOLD_BRANDS, LOAN_KINDS } from "./categories"
 import { type Currency, formatCurrency, isForeign } from "./currency"
-import { formatNumber } from "./format"
-import type { Asset, AssetCategory, GoldBrand, MutualFundType } from "./types"
+import { formatIDRCompact, formatNumber } from "./format"
+import type { Asset, AssetCategory, GoldBrand, LoanKind, MutualFundType } from "./types"
 
 export function assetTitle(a: Asset): string {
   switch (a.category) {
@@ -15,6 +15,8 @@ export function assetTitle(a: Asset): string {
       return a.name ? `${a.platform} · ${a.name}` : a.platform
     case "crypto":
       return a.symbol
+    case "loan":
+      return a.name ? `${a.lender} · ${a.name}` : a.lender
     case "cash":
       return a.name || (isForeign(a.currency) ? `Cash ${a.currency}` : "Cash")
     case "gold":
@@ -40,6 +42,10 @@ export function assetSubtitle(a: Asset): string {
       return [isForeign(a.currency) ? `${formatCurrency(a.balance, a.currency)} · valas` : "Savings", a.creditUsed ? "credit card" : null]
         .filter(Boolean)
         .join(" + ")
+    case "loan":
+      return [LOAN_KINDS.find((k) => k.id === a.kind)?.label, a.monthlyPayment ? `${formatIDRCompact(a.monthlyPayment)}/bln` : null]
+        .filter(Boolean)
+        .join(" · ")
     case "bank":
     case "cash":
       return isForeign(a.currency) ? `${formatCurrency(a.balance, a.currency)} · valas` : (a.notes ?? "")
@@ -116,6 +122,10 @@ export interface AssetDraft {
   currency: Currency
   /** Balance typed in a foreign currency (decimals allowed). */
   fxAmount: string
+  kind: LoanKind
+  outstanding?: number
+  principal?: number
+  monthlyPayment?: number
 }
 
 export function emptyDraft(category: AssetCategory): AssetDraft {
@@ -139,6 +149,7 @@ export function emptyDraft(category: AssetCategory): AssetDraft {
     coinId: "bitcoin",
     symbol: "BTC",
     amount: "",
+    kind: "mortgage",
   }
 }
 
@@ -165,6 +176,8 @@ export function draftFromAsset(a: Asset): AssetDraft {
       return { ...d, platform: a.platform, coinId: a.coinId, symbol: a.symbol, amount: s(a.amount), manualPriceIdr: a.manualPriceIdr }
     case "cash":
       return { ...d, ...balanceDraft(a) }
+    case "loan":
+      return { ...d, institution: a.lender, kind: a.kind, outstanding: a.outstanding, principal: a.principal, monthlyPayment: a.monthlyPayment }
     default:
       return { ...d, balance: a.balance }
   }
@@ -228,6 +241,16 @@ export function assetFromDraft(d: AssetDraft, id: string, createdAt: number): As
       return { ...base, category: "cash", ...balanceFromDraft(d) }
     case "petty":
       return { ...base, category: "petty", balance: d.balance ?? 0 }
+    case "loan":
+      return {
+        ...base,
+        category: "loan",
+        kind: d.kind,
+        lender: d.institution.trim(),
+        outstanding: d.outstanding ?? 0,
+        principal: d.principal,
+        monthlyPayment: d.monthlyPayment,
+      }
   }
 }
 
@@ -245,6 +268,8 @@ export function validateDraft(d: AssetDraft): string | null {
       return d.institution.trim() ? null : "Enter the bank name."
     case "ecommerce":
       return d.platform.trim() ? null : "Enter the platform name."
+    case "loan":
+      return d.institution.trim() ? null : "Enter the lender, e.g. BCA or Kredivo."
     case "mutual":
       return d.name.trim() ? null : "Enter the fund name."
     case "crypto":

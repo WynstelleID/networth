@@ -5,13 +5,14 @@ import {
   CandlestickChart,
   Coins,
   Gem,
+  Landmark,
   type LucideIcon,
   PiggyBank,
   ShoppingBag,
   Smartphone,
   Wallet,
 } from "lucide-react"
-import type { AssetCategory, GoldBrand, MutualFundType } from "./types"
+import type { AssetCategory, GoldBrand, LoanKind, MutualFundType } from "./types"
 
 export interface CategoryMeta {
   id: AssetCategory
@@ -33,6 +34,7 @@ export const CATEGORIES: CategoryMeta[] = [
   { id: "crypto", label: "Crypto", description: "Cryptocurrency", icon: Bitcoin, color: "oklch(0.72 0.17 65)", liquid: false },
   { id: "cash", label: "Cash", description: "Cash kept at home, or foreign notes", icon: Coins, color: "oklch(0.55 0.08 160)", liquid: true },
   { id: "petty", label: "Petty Cash", description: "Cash in your wallet", icon: Wallet, color: "oklch(0.6 0.03 250)", liquid: true },
+  { id: "loan", label: "Pinjaman", description: "Loans, KPR & paylater", icon: Landmark, color: "oklch(0.6 0.19 20)", liquid: false },
 ]
 
 export const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map((c) => [c.id, c])) as Record<
@@ -52,6 +54,14 @@ export const FUND_TYPES: { id: MutualFundType; label: string }[] = [
   { id: "fixed_income", label: "Pendapatan Tetap" },
   { id: "equity", label: "Saham" },
   { id: "mixed", label: "Campuran" },
+]
+
+export const LOAN_KINDS: { id: LoanKind; label: string }[] = [
+  { id: "mortgage", label: "KPR" },
+  { id: "vehicle", label: "Kredit kendaraan" },
+  { id: "paylater", label: "Paylater" },
+  { id: "personal", label: "Pinjaman pribadi" },
+  { id: "other", label: "Lainnya" },
 ]
 
 export const INCOME_CATEGORIES = ["Gaji", "Bonus", "Bisnis", "Investasi", "Hadiah", "Refund", "Lainnya"]

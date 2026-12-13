@@ -15,7 +15,7 @@ import { assetSubtitle, assetTitle } from "@/lib/assets"
 import { CATEGORIES, CATEGORY_MAP } from "@/lib/categories"
 import type { Asset, AssetCategory } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { valueAsset } from "@/lib/valuation"
+import { shownValue, valueAsset } from "@/lib/valuation"
 import { selectTotals, useAppSelector } from "@/store/hooks"
 
 type DialogState = { mode: "add"; category: AssetCategory } | { mode: "edit"; asset: Asset } | null
@@ -101,7 +101,7 @@ export function AssetsView() {
                 </div>
                 <div className="text-right">
                   <Money value={totals.byCategory[meta.id] ?? 0} compact className="block text-sm font-semibold" />
-                  {totals.assets > 0 && (
+                  {totals.assets > 0 && meta.id !== "loan" && (
                     <span className="text-[11px] text-muted-foreground tabular-nums">
                       {(((totals.byCategory[meta.id] ?? 0) / totals.assets) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%
                     </span>
@@ -148,8 +148,8 @@ export function AssetsView() {
                               <p className="truncate text-xs text-muted-foreground">{assetSubtitle(a)}</p>
                             </div>
                             <div className="text-right">
-                              <Money value={v.value} className="text-sm font-medium" />
-                              {v.liability > 0 && (
+                              <Money value={shownValue(a, v)} className={cn("text-sm font-medium", a.category === "loan" && v.liability > 0 && "text-negative")} />
+                              {a.category === "digital" && v.liability > 0 && (
                                 <p className="text-xs text-negative">
                                   CC <Money value={-v.liability} />
                                 </p>

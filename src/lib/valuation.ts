@@ -69,10 +69,15 @@ export function valueAsset(a: Asset, prices: PricesState, settings: SettingsStat
       const rate = fxRate(a.currency, prices)
       return { value: a.balance * rate, liability: 0, priceMissing: !rate }
     }
+    case "loan":
+      return { value: 0, liability: a.outstanding, priceMissing: false }
     default:
       return { value: a.balance, liability: 0, priceMissing: false }
   }
 }
+
+/** What a list shows for an asset: its value, or what's still owed on a loan (negative). */
+export const shownValue = (a: Asset, v: Valuation) => (a.category === "loan" ? -v.liability : v.value)
 
 export interface Totals {
   assets: number
@@ -87,7 +92,7 @@ export function computeTotals(items: Asset[], prices: PricesState, settings: Set
   let liabilities = 0
   for (const a of items) {
     const v = valueAsset(a, prices, settings)
-    byCategory[a.category] = (byCategory[a.category] ?? 0) + v.value
+    byCategory[a.category] = (byCategory[a.category] ?? 0) + shownValue(a, v)
     assets += v.value
     liabilities += v.liability
   }

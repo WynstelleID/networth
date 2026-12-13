@@ -13,15 +13,18 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { assetTitle, holdingUnit, holdingUnits, INVESTMENT_CATEGORIES } from "@/lib/assets"
 import { isForeign } from "@/lib/currency"
+import { spendingByCategory } from "@/lib/cashflow"
 import { CATEGORY_MAP, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/categories"
-import { formatIDR, formatNumber, todayKey, uid } from "@/lib/format"
-import type { AccountField, Asset, LiquidAsset, Transaction, TransactionType } from "@/lib/types"
+import { formatIDR, formatNumber, formatPercent, nextMonthly, todayKey, uid } from "@/lib/format"
+import type { AccountField, Asset, LiquidAsset, LoanAsset, Transaction, TransactionType } from "@/lib/types"
 import { selectLiquidAccounts, useAppDispatch, useAppSelector } from "@/store/hooks"
+import { addRecurring } from "@/store/slices/recurringSlice"
 import { removeTransaction, saveTransaction } from "@/store/slices/transactionsSlice"
 
 const NONE = "__none"
 export const TRANSFER_CATEGORY = "Transfer"
 export const CC_PAYMENT_CATEGORY = "Bayar kartu kredit"
+export const LOAN_PAYMENT_CATEGORY = "Bayar cicilan"
 export const SELL_CATEGORY = "Jual investasi"
 export const BUY_CATEGORY = "Beli investasi"
 
@@ -60,8 +63,20 @@ function AccountSelect({
   )
 }
 
-/** Rupiah balances and rupiah credit cards. Foreign-currency balances can't take IDR amounts. */
-function AccountOptions({ accounts, credit, exclude, foreign }: { accounts: LiquidAsset[]; credit: boolean; exclude?: string; foreign?: boolean }) {
+/** Rupiah balances, plus rupiah credit cards and loans when `loans` is given. Foreign-currency balances can't take IDR amounts. */
+function AccountOptions({
+  accounts,
+  credit,
+  exclude,
+  foreign,
+  loans = [],
+}: {
+  accounts: LiquidAsset[]
+  credit: boolean
+  exclude?: string
+  foreign?: boolean
+  loans?: LoanAsset[]
+}) {
   const balances = accounts.filter((a) => foreign || !isForeign("currency" in a ? a.currency : undefined))
   const cards = credit ? accounts.filter((a) => a.category === "digital" && !isForeign(a.currency)) : []
   return (
@@ -85,6 +100,16 @@ function AccountOptions({ accounts, credit, exclude, foreign }: { accounts: Liqu
             <span className="text-muted-foreground">· Credit card</span>
           </SelectItem>
         ))}
+      {credit && loans.length > 0 && <SelectSeparator />}
+      {credit &&
+        loans
+          .filter((a) => `${a.id}:credit` !== exclude)
+          .map((a) => (
+            <SelectItem key={`${a.id}-loan`} value={`${a.id}:credit`}>
+              {assetTitle(a)}
+              <span className="text-muted-foreground">· {CATEGORY_MAP.loan.label}</span>
+            </SelectItem>
+          ))}
     </>
   )
 }
@@ -117,19 +142,25 @@ export function TransactionForm({
   prefill,
   defaultType = "expense",
   onDone,
+  onSaved,
 }: {
   tx?: Transaction
   /** Initial values for a new transaction (e.g. read from a receipt). Ignored when editing. */
   prefill?: Partial<Transaction>
   defaultType?: TransactionType
   onDone: () => void
+  /** Called with the saved transaction (not on delete). When set, the repeat-monthly option is hidden. */
+  onSaved?: (tx: Transaction) => void
 }) {
   const init = tx ?? prefill
   const dispatch = useAppDispatch()
   const accounts = useAppSelector(selectLiquidAccounts)
   const assets = useAppSelector((s) => s.assets.items)
   const investments = assets.filter((a) => (INVESTMENT_CATEGORIES as readonly string[]).includes(a.category))
+  const loans = assets.filter((a): a is LoanAsset => a.category === "loan")
   const autoAdjust = useAppSelector((s) => s.settings.autoAdjustBalance)
+  const budgets = useAppSelector((s) => s.settings.budgets)
+  const allTx = useAppSelector((s) => s.transactions.items)
 
   const [type, setType] = useState<TransactionType>(init?.type ?? defaultType)
   const [amount, setAmount] = useState<number | undefined>(init?.amount)
@@ -140,14 +171,17 @@ export function TransactionForm({
   const [notes, setNotes] = useState(init?.notes ?? "")
   const [account, setAccount] = useState(init?.accountId ? `${init.accountId}:${init.accountField ?? "balance"}` : NONE)
   const [toAccount, setToAccount] = useState(init?.toAccountId ? `${init.toAccountId}:${init.toAccountField ?? "balance"}` : NONE)
-  const [affects, setAffects] = useState(tx?.affectsBalance ?? autoAdjust)
+  const [affects, setAffects] = useState(init?.affectsBalance ?? autoAdjust)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [repeat, setRepeat] = useState(false)
 
   const transfer = type === "transfer"
   const categories = type === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
   const [accountId, accountField] = parseAccount(account)
   const [toAccountId, toAccountField] = parseAccount(toAccount)
   const ccPayment = transfer && toAccountField === "credit"
+  const loanPayment = ccPayment && loans.some((a) => a.id === toAccountId)
+  const onLoan = !transfer && loans.some((a) => a.id === accountId)
   const rupiahCount = accounts.filter((a) => !isForeign("currency" in a ? a.currency : undefined)).length
   const sell = transfer && accountField === "holding"
   const buy = transfer && toAccountField === "holding"
@@ -185,16 +219,17 @@ export function TransactionForm({
       }
     } else if (!category) return void toast.error("Choose a category.")
 
-    dispatch(
-      saveTransaction({
-        id: tx?.id ?? uid(),
-        type,
-        amount,
-        category: transfer
-          ? sell
-            ? SELL_CATEGORY
-            : buy
-              ? BUY_CATEGORY
+    const saved: Transaction = {
+      id: tx?.id ?? uid(),
+      type,
+      amount,
+      category: transfer
+        ? sell
+          ? SELL_CATEGORY
+          : buy
+            ? BUY_CATEGORY
+            : loanPayment
+              ? LOAN_PAYMENT_CATEGORY
               : ccPayment
                 ? CC_PAYMENT_CATEGORY
                 : fxTo
@@ -202,16 +237,23 @@ export function TransactionForm({
                   : fxFrom
                     ? "Jual valas"
                     : TRANSFER_CATEGORY
-          : category,
-        date,
-        notes: notes.trim() || undefined,
-        accountId,
-        accountField,
-        affectsBalance: transfer ? true : !!accountId && affects,
-        ...(transfer ? { toAccountId, toAccountField, fee: fee || undefined, qty: (holding && unit) || fx ? toNum(qty) : undefined } : {}),
-        createdAt: tx?.createdAt ?? 0,
-      }),
-    )
+        : category,
+      date,
+      notes: notes.trim() || undefined,
+      accountId,
+      accountField,
+      affectsBalance: transfer ? true : !!accountId && affects,
+      ...(transfer ? { toAccountId, toAccountField, fee: fee || undefined, qty: (holding && unit) || fx ? toNum(qty) : undefined } : {}),
+      createdAt: tx?.createdAt ?? 0,
+    }
+    dispatch(saveTransaction(saved))
+    if (repeat) {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { id, date: _d, createdAt, updatedAt, ...template } = saved
+      const day = Number(date.slice(8, 10))
+      dispatch(addRecurring({ id: uid(), tx: template, day, nextDate: nextMonthly(date, day) }))
+    }
+    onSaved?.(saved)
     toast.success(
       tx
         ? "Transaction saved"
@@ -220,13 +262,22 @@ export function TransactionForm({
           : buy
             ? "Purchase recorded"
             : transfer
-              ? ccPayment
-                ? "Card payment recorded"
-                : "Transfer recorded"
+              ? loanPayment
+                ? "Loan payment recorded"
+                : ccPayment
+                  ? "Card payment recorded"
+                  : "Transfer recorded"
               : type === "income"
                 ? "Income recorded"
                 : "Expense recorded",
     )
+    const limit = type === "expense" ? budgets[category] : undefined
+    if (limit) {
+      const others = spendingByCategory(allTx.filter((t) => t.id !== tx?.id), date.slice(0, 7))[category] ?? 0
+      const ratio = (others + amount) / limit
+      if (ratio >= 1) toast.warning(`${category} is over budget this month (${formatPercent(ratio, 0)}).`)
+      else if (ratio >= 0.8) toast.warning(`${formatPercent(ratio, 0)} of the ${category} budget used this month.`)
+    }
     onDone()
   }
 
@@ -303,7 +354,7 @@ export function TransactionForm({
               onChange={setToAccount}
               options={
                 <>
-                  <AccountOptions accounts={accounts} credit exclude={account} foreign={!sell && !fxFrom} />
+                  <AccountOptions accounts={accounts} credit exclude={account} foreign={!sell && !fxFrom} loans={loans} />
                   {!sell && <InvestmentOptions investments={investments} exclude={account} />}
                 </>
               }
@@ -341,7 +392,7 @@ export function TransactionForm({
           )}
 
           <div className="grid grid-cols-2 items-start gap-3">
-            <AmountInput label="Fee (optional)" value={fee} onChange={setFee} />
+            <AmountInput label={loanPayment ? "Interest (optional)" : "Fee (optional)"} value={fee} onChange={setFee} />
             <Field label="Date">
               <Input type="date" value={date} onChange={(e) => setDate(e.target.value || todayKey())} className="h-11 w-full min-w-0 appearance-none text-base md:text-sm [&::-webkit-date-and-time-value]:text-left" required />
             </Field>
@@ -352,9 +403,11 @@ export function TransactionForm({
               ? `Takes the ${unit ? "units" : "value"} out of ${holding ? assetTitle(holding) : "the investment"} and adds the amount received to To. Not counted as income; the fee is counted as an expense.`
               : buy
                 ? `Takes amount + fee from From and adds the ${unit ? "units" : "value"} to ${holding ? assetTitle(holding) : "the investment"}, updating its average buy price.`
-                : ccPayment
-                  ? "Lowers the card usage and the From balance. Not counted as spending; the fee is."
-                  : "Both balances update. Not counted as income or spending; the fee is taken from From and counted as an expense."}
+                : loanPayment
+                  ? "Amount lowers what you still owe; interest is taken from From too and counted as an expense."
+                  : ccPayment
+                    ? "Lowers the card usage and the From balance. Not counted as spending; the fee is."
+                    : "Both balances update. Not counted as income or spending; the fee is taken from From and counted as an expense."}
           </p>
         </>
       ) : (
@@ -387,7 +440,7 @@ export function TransactionForm({
               <SelectContent position="popper">
                 <SelectItem value={NONE}>No account</SelectItem>
                 {accounts.length > 0 && <SelectSeparator />}
-                <AccountOptions accounts={accounts} credit />
+                <AccountOptions accounts={accounts} credit loans={loans} />
               </SelectContent>
             </Select>
           </Field>
@@ -397,19 +450,35 @@ export function TransactionForm({
               <span className="text-sm">
                 Update account balance
                 <span className="block text-xs text-muted-foreground">
-                  {accountField === "credit"
+                  {onLoan
                     ? type === "expense"
-                      ? "Adds to credit card usage."
-                      : "Reduces credit card usage (payment)."
-                    : type === "expense"
-                      ? "Subtracts from the balance."
-                      : "Adds to the balance."}
+                      ? "Adds to what you owe (e.g. paylater)."
+                      : "Reduces what you owe."
+                    : accountField === "credit"
+                      ? type === "expense"
+                        ? "Adds to credit card usage."
+                        : "Reduces credit card usage (payment)."
+                      : type === "expense"
+                        ? "Subtracts from the balance."
+                        : "Adds to the balance."}
                 </span>
               </span>
               <Switch checked={affects} onCheckedChange={setAffects} />
             </label>
           )}
         </>
+      )}
+
+      {!tx && !onSaved && (
+        <label className="flex items-center justify-between gap-4 rounded-lg border px-3 py-2.5">
+          <span className="text-sm">
+            Repeat monthly
+            <span className="block text-xs text-muted-foreground">
+              Shows up in Upcoming on day {Number(date.slice(8, 10))} each month, ready to record.
+            </span>
+          </span>
+          <Switch checked={repeat} onCheckedChange={setRepeat} />
+        </label>
       )}
 
       <Field label="Notes (optional)">

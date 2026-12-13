@@ -71,9 +71,11 @@ const assetsSlice = createSlice({
     adjustBalance(state, action: PayloadAction<{ id: string; delta: number; field: AccountField }>) {
       const { id, delta, field } = action.payload
       const a = state.items.find((x) => x.id === id)
-      if (!a || !("balance" in a)) return
+      if (!a) return
       if (field === "credit" && a.category === "digital") a.creditUsed = Math.max(0, (a.creditUsed || 0) + delta)
-      else a.balance = (a.balance || 0) + delta
+      else if (field === "credit" && a.category === "loan") a.outstanding = Math.max(0, (a.outstanding || 0) + delta)
+      else if ("balance" in a) a.balance = (a.balance || 0) + delta
+      else return
       a.updatedAt = Date.now()
     },
   },
