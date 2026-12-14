@@ -9,6 +9,7 @@ import { todayKey } from "@/lib/format"
 import { computeTotals, shownValue, valueAsset } from "@/lib/valuation"
 import appReducer from "./slices/appSlice"
 import assetsReducer from "./slices/assetsSlice"
+import goalsReducer from "./slices/goalsSlice"
 import historyReducer, { recordSnapshot } from "./slices/historySlice"
 import pricesReducer from "./slices/pricesSlice"
 import recurringReducer from "./slices/recurringSlice"
@@ -24,6 +25,7 @@ const rootReducer = combineReducers({
   assets: assetsReducer,
   transactions: transactionsReducer,
   recurring: recurringReducer,
+  goals: goalsReducer,
   prices: pricesReducer,
   settings: settingsReducer,
   history: historyReducer,
@@ -89,6 +91,7 @@ function registerListeners(listener: Listener) {
       (curr.assets !== prev.assets ||
         curr.transactions !== prev.transactions ||
         curr.recurring !== prev.recurring ||
+        curr.goals !== prev.goals ||
         curr.history !== prev.history ||
         curr.prices.updatedAt !== prev.prices.updatedAt ||
         curr.settings.updatedAt !== prev.settings.updatedAt ||

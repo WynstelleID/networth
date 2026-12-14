@@ -150,6 +150,13 @@ export interface Transaction {
   fee?: number
   /** Transfers with an investment side: units sold or bought (lots, shares, coins, grams). Unused for mutual funds. */
   qty?: number
+  /**
+   * Sales only: rupiah cost of what was sold, stamped on save from the average price. Realized gain = amount − costBasis.
+   * Absent when the cost isn't known (crypto, gold without a buy price, sales recorded before this existed).
+   */
+  costBasis?: number
+  /** Income only: the investment that paid it (dividend). */
+  holdingId?: string
   createdAt: number
   updatedAt?: number
 }
@@ -162,6 +169,20 @@ export interface Recurring {
   /** Day of the month it falls on; short months use their last day. */
   day: number
   nextDate: string
+  createdAt: number
+  updatedAt: number
+}
+
+export interface Goal {
+  id: string
+  name: string
+  /** Fixed target, IDR. Ignored when `months` is set. */
+  target?: number
+  /** Emergency fund: the target is this many months of average spending. */
+  months?: number
+  /** Assets whose current value counts toward the goal. */
+  assetIds: string[]
+  targetDate?: string
   createdAt: number
   updatedAt: number
 }

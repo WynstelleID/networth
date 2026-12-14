@@ -3,7 +3,7 @@
 import Link from "next/link"
 
 import { useMemo, useState } from "react"
-import { Plus } from "lucide-react"
+import { Plus, TrendingUp } from "lucide-react"
 import { AssetForm } from "@/components/assets/asset-form"
 import { Money } from "@/components/money"
 import { PageHeader } from "@/components/page-header"
@@ -43,13 +43,20 @@ export function AssetsView() {
         eyebrow="Portfolio · Aset"
         title="Assets"
         actions={
-          <Button
-            aria-label="Add asset"
-            className="h-11 rounded-xl px-4"
-            onClick={() => setDialog({ mode: "add", category: filter === "all" ? "bank" : filter })}
-          >
-            <Plus aria-hidden /> Add<span className="hidden sm:inline"> asset</span>
-          </Button>
+          <>
+            <Button asChild variant="outline" className="h-11 rounded-xl px-3" aria-label="Investment returns">
+              <Link href="/returns">
+                <TrendingUp aria-hidden /> <span className="hidden sm:inline">Returns</span>
+              </Link>
+            </Button>
+            <Button
+              aria-label="Add asset"
+              className="h-11 rounded-xl px-4"
+              onClick={() => setDialog({ mode: "add", category: filter === "all" ? "bank" : filter })}
+            >
+              <Plus aria-hidden /> Add<span className="hidden sm:inline"> asset</span>
+            </Button>
+          </>
         }
       >
         <Money value={totals.assets} animate className="text-base font-semibold text-foreground" /> across {items.length} holdings

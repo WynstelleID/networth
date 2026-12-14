@@ -14,7 +14,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { assetTitle, holdingUnit, holdingUnits, INVESTMENT_CATEGORIES } from "@/lib/assets"
 import { isForeign } from "@/lib/currency"
 import { spendingByCategory } from "@/lib/cashflow"
-import { CATEGORY_MAP, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/categories"
+import { CATEGORY_MAP, DIVIDEND_CATEGORY, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/categories"
+import { realizedGain } from "@/lib/returns"
 import { formatIDR, formatNumber, formatPercent, nextMonthly, todayKey, uid } from "@/lib/format"
 import type { AccountField, Asset, LiquidAsset, LoanAsset, Transaction, TransactionType } from "@/lib/types"
 import { selectLiquidAccounts, useAppDispatch, useAppSelector } from "@/store/hooks"
@@ -174,9 +175,11 @@ export function TransactionForm({
   const [affects, setAffects] = useState(init?.affectsBalance ?? autoAdjust)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [repeat, setRepeat] = useState(false)
+  const [holdingId, setHoldingId] = useState(init?.holdingId ?? NONE)
 
   const transfer = type === "transfer"
   const categories = type === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
+  const dividend = type === "income" && category === DIVIDEND_CATEGORY
   const [accountId, accountField] = parseAccount(account)
   const [toAccountId, toAccountField] = parseAccount(toAccount)
   const ccPayment = transfer && toAccountField === "credit"
@@ -244,9 +247,10 @@ export function TransactionForm({
       accountField,
       affectsBalance: transfer ? true : !!accountId && affects,
       ...(transfer ? { toAccountId, toAccountField, fee: fee || undefined, qty: (holding && unit) || fx ? toNum(qty) : undefined } : {}),
+      ...(dividend && holdingId !== NONE ? { holdingId } : {}),
       createdAt: tx?.createdAt ?? 0,
     }
-    dispatch(saveTransaction(saved))
+    const gain = realizedGain(dispatch(saveTransaction(saved)))
     if (repeat) {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { id, date: _d, createdAt, updatedAt, ...template } = saved
@@ -258,7 +262,9 @@ export function TransactionForm({
       tx
         ? "Transaction saved"
         : sell
-          ? "Sale recorded"
+          ? gain === undefined
+            ? "Sale recorded"
+            : `Sale recorded · ${gain >= 0 ? "gain" : "loss"} ${formatIDR(Math.abs(gain))}`
           : buy
             ? "Purchase recorded"
             : transfer
@@ -431,6 +437,26 @@ export function TransactionForm({
               <Input type="date" value={date} onChange={(e) => setDate(e.target.value || todayKey())} className="h-11 w-full min-w-0 appearance-none text-base md:text-sm [&::-webkit-date-and-time-value]:text-left" required />
             </Field>
           </div>
+
+          {dividend && investments.length > 0 && (
+            <Field label="Paid by (optional)" hint="Counts toward this investment's returns.">
+              <Select value={holdingId} onValueChange={setHoldingId}>
+                <SelectTrigger className="h-11 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  <SelectItem value={NONE}>Not linked</SelectItem>
+                  <SelectSeparator />
+                  {investments.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {assetTitle(a)}
+                      <span className="text-muted-foreground">· {CATEGORY_MAP[a.category].label}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
 
           <Field label={type === "income" ? "Received into" : "Paid from"}>
             <Select value={account} onValueChange={setAccount}>

@@ -13,6 +13,7 @@ export function selectSyncData(s: RootState): SyncData {
     assets: s.assets.items,
     transactions: s.transactions.items,
     recurring: s.recurring.items,
+    goals: s.goals.items,
     tombstones: s.sync.tombstones,
     snapshots: s.history.snapshots,
     prices,

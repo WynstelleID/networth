@@ -36,6 +36,8 @@ export function mergeSyncData(local: SyncData, remote: SyncData): SyncData {
   const transactions = mergeRecords(local.transactions, remote.transactions, tTx)
   const tRec = mergeTombs(local.tombstones.recurring ?? {}, remote.tombstones.recurring ?? {})
   const recurring = mergeRecords(local.recurring ?? [], remote.recurring ?? [], tRec)
+  const tGoals = mergeTombs(local.tombstones.goals ?? {}, remote.tombstones.goals ?? {})
+  const goals = mergeRecords(local.goals ?? [], remote.goals ?? [], tGoals)
 
   const snaps = new Map<string, SyncData["snapshots"][number]>()
   for (const s of [...local.snapshots, ...remote.snapshots]) {
@@ -48,6 +50,7 @@ export function mergeSyncData(local: SyncData, remote: SyncData): SyncData {
     assets: pruneTombs(tAssets, new Set(assets.map((a) => a.id))),
     transactions: pruneTombs(tTx, new Set(transactions.map((t) => t.id))),
     recurring: pruneTombs(tRec, new Set(recurring.map((r) => r.id))),
+    goals: pruneTombs(tGoals, new Set(goals.map((g) => g.id))),
   }
 
   return {
@@ -55,6 +58,7 @@ export function mergeSyncData(local: SyncData, remote: SyncData): SyncData {
     assets,
     transactions,
     recurring,
+    goals,
     tombstones,
     snapshots: [...snaps.values()].sort((a, b) => a.date.localeCompare(b.date)),
     prices: priceStamp(remote.prices) > priceStamp(local.prices) ? remote.prices : local.prices,

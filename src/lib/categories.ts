@@ -64,7 +64,8 @@ export const LOAN_KINDS: { id: LoanKind; label: string }[] = [
   { id: "other", label: "Lainnya" },
 ]
 
-export const INCOME_CATEGORIES = ["Gaji", "Bonus", "Bisnis", "Investasi", "Hadiah", "Refund", "Lainnya"]
+export const DIVIDEND_CATEGORY = "Dividen"
+export const INCOME_CATEGORIES = ["Gaji", "Bonus", "Bisnis", "Investasi", DIVIDEND_CATEGORY, "Hadiah", "Refund", "Lainnya"]
 
 export const EXPENSE_CATEGORIES = [
   "Makan & Minum",

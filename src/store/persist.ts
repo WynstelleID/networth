@@ -1,4 +1,5 @@
 import type { AssetsState } from "./slices/assetsSlice"
+import type { GoalsState } from "./slices/goalsSlice"
 import type { HistoryState } from "./slices/historySlice"
 import type { PricesState } from "./slices/pricesSlice"
 import type { RecurringState } from "./slices/recurringSlice"
@@ -15,6 +16,8 @@ export interface PersistedState {
   transactions: TransactionsState
   /** Absent in saves made before recurring transactions existed. */
   recurring?: RecurringState
+  /** Absent in saves made before goals existed. */
+  goals?: GoalsState
   prices: Omit<PricesState, "status" | "error">
   settings: SettingsState
   history: HistoryState
@@ -34,6 +37,7 @@ export function toPersisted(state: Persistable): PersistedState {
     assets: state.assets,
     transactions: state.transactions,
     recurring: state.recurring,
+    goals: state.goals,
     prices,
     settings: state.settings,
     history: state.history,
@@ -76,6 +80,7 @@ export function parseBackup(raw: string, { includeSync = false } = {}): Partial<
   if (isObj(data.transactions) && Array.isArray(data.transactions.items))
     out.transactions = data.transactions as unknown as TransactionsState
   if (isObj(data.recurring) && Array.isArray(data.recurring.items)) out.recurring = data.recurring as unknown as RecurringState
+  if (isObj(data.goals) && Array.isArray(data.goals.items)) out.goals = data.goals as unknown as GoalsState
   if (isObj(data.prices)) out.prices = data.prices as unknown as PersistedState["prices"]
   if (isObj(data.settings)) out.settings = data.settings as unknown as SettingsState
   if (isObj(data.history) && Array.isArray(data.history.snapshots)) out.history = data.history as unknown as HistoryState

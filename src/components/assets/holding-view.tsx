@@ -15,6 +15,7 @@ import { assetSubtitle, assetTitle } from "@/lib/assets"
 import { CATEGORY_MAP } from "@/lib/categories"
 import { addDays, formatDate, formatPercent, todayKey } from "@/lib/format"
 import type { Asset } from "@/lib/types"
+import { realizedGain } from "@/lib/returns"
 import { usdIdrRate, valueAsset } from "@/lib/valuation"
 import { selectTotals, useAppSelector } from "@/store/hooks"
 
@@ -84,8 +85,10 @@ export function HoldingView() {
   const gain = v.cost ? v.value - v.cost : undefined
   const loading = !!source && market.key !== marketKey
   const marketPoints = (market.key === marketKey ? market.points : null)?.map((p) => ({ date: p.date, value: p.value * source!.units * (source!.usd ? rate : 1) })) ?? []
+  const realized = transactions.reduce((s, t) => s + (t.accountId === id ? (realizedGain(t) ?? 0) : 0), 0)
+  const dividends = transactions.reduce((s, t) => s + (t.type === "income" && t.holdingId === id ? t.amount : 0), 0)
   const related = transactions
-    .filter((t) => t.accountId === id || t.toAccountId === id)
+    .filter((t) => t.accountId === id || t.toAccountId === id || t.holdingId === id)
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
     .slice(0, 20)
 
@@ -153,6 +156,8 @@ export function HoldingView() {
         )}
         <Fact label="Category" value={meta.label} />
         {v.cost ? <Fact label="Cost" value={<Money value={v.cost} compact />} /> : null}
+        {realized ? <Fact label="Realized gain" value={<Money value={realized} signed compact className={realized < 0 ? "text-negative" : "text-positive"} />} /> : null}
+        {dividends ? <Fact label="Dividends" value={<Money value={dividends} compact className="text-positive" />} /> : null}
         {asset.category === "digital" && v.liability ? (
           <Fact label="Credit card used" value={<Money value={-v.liability} compact className="text-negative" />} />
         ) : null}

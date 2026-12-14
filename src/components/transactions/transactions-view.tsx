@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useMemo, useState } from "react"
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Plus, Scale, ScanText } from "lucide-react"
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Download, Plus, Scale, ScanText } from "lucide-react"
 import { BudgetCard } from "@/components/budgets/budget-card"
 import { UpcomingCard } from "@/components/recurring/upcoming-card"
 import { Money } from "@/components/money"
@@ -15,6 +15,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { assetTitle, holdingUnit } from "@/lib/assets"
 import { monthlySummary, shiftMonth } from "@/lib/cashflow"
+import { downloadText, transactionsCsv } from "@/lib/csv"
+import { realizedGain } from "@/lib/returns"
 import { formatDate, formatMonth, formatNumber, monthKey } from "@/lib/format"
 import type { Asset, Transaction, TransactionType } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -57,6 +59,7 @@ export function TransactionsView() {
       return unit && t.qty ? `${n} ${formatNumber(t.qty)} ${unit}` : n
     }
     if (t.type === "transfer") return `${name(t.accountId, t.accountField) ?? "?"} → ${name(t.toAccountId, t.toAccountField) ?? "?"}`
+    if (t.holdingId) return [accountName(t.holdingId) ?? "?", name(t.accountId, t.accountField)].filter(Boolean).join(" → ")
     return name(t.accountId, t.accountField)
   }
   const isCurrent = month === monthKey()
@@ -72,6 +75,15 @@ export function TransactionsView() {
               <Link href="/capture">
                 <ScanText aria-hidden /> <span className="hidden sm:inline">From receipt</span>
               </Link>
+            </Button>
+            <Button
+              variant="outline"
+              className="h-11 rounded-xl px-3"
+              aria-label={`Export ${formatMonth(month)} as CSV`}
+              disabled={!list.length}
+              onClick={() => downloadText(`networth-${month}.csv`, transactionsCsv(items.filter((t) => t.date.startsWith(month)), assets as Asset[]))}
+            >
+              <Download aria-hidden />
             </Button>
             <Button variant="outline" onClick={() => setDialog({ mode: "add", type: "income" })} className="hidden h-11 rounded-xl px-4 sm:inline-flex">
               <ArrowDownLeft aria-hidden /> Income
@@ -269,10 +281,16 @@ function SummaryCard({
 
 /** Transfers aren't gains or losses: shown unsigned and neutral, with the fee (the only real cost) noted. */
 function TxAmount({ t, className }: { t: Transaction; className?: string }) {
+  const gain = realizedGain(t)
   if (t.type === "transfer")
     return (
       <span className={cn("text-right", className)}>
         <Money value={t.amount} className="block font-medium" />
+        {gain !== undefined && (
+          <span className={cn("block text-[11px]", gain < 0 ? "text-negative" : "text-positive")}>
+            {gain < 0 ? "loss" : "gain"} <Money value={gain} signed />
+          </span>
+        )}
         {!!t.fee && (
           <span className="block text-[11px] text-negative">
             fee <Money value={-t.fee} />

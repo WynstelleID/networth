@@ -7,6 +7,7 @@ import { BudgetCard } from "@/components/budgets/budget-card"
 import { Allocation } from "@/components/dashboard/allocation"
 import { CashFlowCard } from "@/components/dashboard/cash-flow-card"
 import { NetWorthChart } from "@/components/dashboard/net-worth-chart"
+import { GoalsCard } from "@/components/goals/goals-card"
 import { UpcomingCard } from "@/components/recurring/upcoming-card"
 import { ZakatSummary } from "@/components/zakat/zakat-view"
 import { TopHoldings } from "@/components/dashboard/top-holdings"
@@ -140,8 +141,11 @@ export function Dashboard() {
       <div className="animate-rise" style={{ "--i": 6 } as React.CSSProperties}>
         <UpcomingCard />
       </div>
+      <div className="animate-rise lg:col-span-3" style={{ "--i": 7 } as React.CSSProperties}>
+        <GoalsCard />
+      </div>
       {assetCount > 0 && (
-        <div className="animate-rise lg:col-span-3" style={{ "--i": 7 } as React.CSSProperties}>
+        <div className="animate-rise lg:col-span-3" style={{ "--i": 8 } as React.CSSProperties}>
           <ZakatSummary />
         </div>
       )}

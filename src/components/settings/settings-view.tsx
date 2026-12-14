@@ -2,7 +2,7 @@
 
 import { MadeBy } from "@/components/made-by"
 import { useRef, useState } from "react"
-import { Database, Download, LineChart, Palette, Plus, RefreshCw, Smartphone, Upload, X } from "lucide-react"
+import { Database, Download, FileSpreadsheet, LineChart, Palette, Plus, RefreshCw, Smartphone, Upload, X } from "lucide-react"
 import { useTheme } from "next-themes"
 import { toast } from "sonner"
 import { AmountInput, Field } from "@/components/form-fields"
@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils"
 import { formatDateTime, formatIDR, todayKey } from "@/lib/format"
 import { hydrate, resetAll } from "@/store/actions"
 import { useAppDispatch, useAppSelector, useAppStore } from "@/store/hooks"
+import { downloadText, transactionsCsv } from "@/lib/csv"
 import { parseBackup, type PersistedState, toBackup } from "@/store/persist"
 import { addTrackedCoin, fetchPrices, removeTrackedCoin, setManualGold, setManualUsdIdr } from "@/store/slices/pricesSlice"
 import { setAutoAdjustBalance, setGoldValuation, toggleHideBalances } from "@/store/slices/settingsSlice"
@@ -51,6 +52,12 @@ export function SettingsView() {
     a.click()
     URL.revokeObjectURL(url)
     toast.success("Backup downloaded")
+  }
+
+  function exportCsv() {
+    const { transactions, assets } = store.getState()
+    downloadText(`networth-transactions-${todayKey()}.csv`, transactionsCsv(transactions.items, assets.items))
+    toast.success("Transactions exported")
   }
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -214,6 +221,9 @@ export function SettingsView() {
           </Button>
           <Button variant="outline" className="h-11 rounded-xl" onClick={() => fileRef.current?.click()}>
             <Upload /> Import JSON
+          </Button>
+          <Button variant="outline" className="col-span-2 h-11 rounded-xl sm:col-span-1" onClick={exportCsv} disabled={!counts.tx}>
+            <FileSpreadsheet /> Export CSV
           </Button>
           <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onFile} />
           <Button variant="destructive" className="col-span-2 h-11 rounded-xl sm:ml-auto" onClick={() => setConfirmReset(true)}>

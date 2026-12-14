@@ -20,6 +20,18 @@ export function spendingByCategory(items: Transaction[], month: string) {
   return out
 }
 
+/**
+ * Average monthly income, spending and net over the last `n` complete months that have any records.
+ * Falls back to the current month when there's no earlier history.
+ */
+export function averageMonthly(items: Transaction[], current: string, n = 3) {
+  const months = Array.from({ length: n }, (_, i) => shiftMonth(current, -(i + 1))).filter((m) => items.some((t) => t.date.startsWith(m)))
+  const use = months.length ? months : [current]
+  const sums = use.map((m) => monthlySummary(items, m))
+  const avg = (k: "income" | "expense" | "net") => sums.reduce((s, x) => s + x[k], 0) / use.length
+  return { income: avg("income"), expense: avg("expense"), net: avg("net"), months: months.length }
+}
+
 export function shiftMonth(month: string, delta: number) {
   const [y, m] = month.split("-").map(Number)
   const d = new Date(y, m - 1 + delta, 1)

@@ -1,6 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 import type { Transaction } from "@/lib/types"
 import { applyMerged, hydrate, resetAll } from "../actions"
+import { isSale, saleCostBasis } from "@/lib/returns"
 import { usdIdrRate } from "@/lib/valuation"
 import { adjustBalance, adjustHolding } from "./assetsSlice"
 import type { AppThunk } from "../index"
@@ -83,13 +84,19 @@ const applyEffect =
     dispatch(move(tx.accountId, tx.accountField, (tx.type === "income" ? tx.amount : -tx.amount) * direction))
   }
 
+/** Saves and applies a transaction. Sales get their cost basis stamped first; returns what was stored. */
 export const saveTransaction =
-  (tx: Transaction): AppThunk =>
+  (tx: Transaction): AppThunk<Transaction> =>
   (dispatch, getState) => {
     const prev = getState().transactions.items.find((t) => t.id === tx.id)
     if (prev) dispatch(applyEffect(prev, -1))
-    dispatch(upsertTransaction(tx))
-    dispatch(applyEffect(tx, 1))
+    // Read the holding after undoing the previous version, so an edit is priced on the same units.
+    const state = getState()
+    const holding = isSale(tx) ? state.assets.items.find((a) => a.id === tx.accountId) : undefined
+    const stored = holding ? { ...tx, costBasis: saleCostBasis(holding, tx, usdIdrRate(state.prices)) } : tx
+    dispatch(upsertTransaction(stored))
+    dispatch(applyEffect(stored, 1))
+    return stored
   }
 
 export const removeTransaction =
